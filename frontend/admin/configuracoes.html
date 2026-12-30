@@ -1,0 +1,82 @@
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../css/style.css">
+<a style="color:#ffd000" href="index.html">← Pedidos</a>
+<h1>Minha loja</h1>
+<form id="formLoja">
+  <input name="nome_loja" placeholder="Nome da loja" required>
+  <input name="whatsapp" placeholder="WhatsApp com DDD (só números)" required>
+  <label><input name="aberta" type="checkbox" style="display:inline;width:auto"> Loja aberta</label>
+  <button>Salvar</button>
+</form>
+<h2>Bairros</h2>
+<form id="formBairro">
+  <input name="nome" placeholder="Bairro" required>
+  <input name="taxa" type="number" step="0.01" min="0" placeholder="Taxa" required>
+  <button>Adicionar bairro</button>
+</form>
+<div id="listaBairros"></div>
+<h2>Entregadores</h2>
+<form id="formEntregador">
+  <input name="nome" placeholder="Nome" required>
+  <input name="login" placeholder="Login" required>
+  <input name="senha" type="password" minlength="6" placeholder="Senha" required>
+  <button>Adicionar entregador</button>
+</form>
+<div id="listaEntregadores"></div>
+<script src="../js/api.js"></script>
+<script>
+  async function mostrar(rota, caixa) {
+    const itens = await api(rota);
+    caixa.replaceChildren(...itens.map(item => {
+      const b = document.createElement("button");
+      b.textContent = item.nome + " ✕";
+      b.onclick = async () => {
+        if (!confirm("Remover " + item.nome + "?")) return;
+        await api(`${rota}/${item.id}`, { method: "DELETE" });
+        mostrar(rota, caixa);
+      };
+      return b;
+    }));
+  }
+
+  function ligar(form, rota, caixa) {
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      await api(rota, json("POST", Object.fromEntries(new FormData(form))));
+      form.reset();
+      mostrar(rota, caixa);
+    };
+    mostrar(rota, caixa);
+  }
+
+  ligar(formBairro, "/bairros", listaBairros);
+  ligar(formEntregador, "/entregadores", listaEntregadores);
+
+  api("/loja").then(loja => {
+    if (!loja) return;
+    formLoja.elements.nome_loja.value = loja.nome_loja || "";
+    formLoja.elements.whatsapp.value = loja.whatsapp || "";
+    formLoja.elements.aberta.checked = loja.aberta;
+  });
+
+  formLoja.onsubmit = async (e) => {
+    e.preventDefault();
+    const dados = Object.fromEntries(new FormData(formLoja));
+    dados.aberta = formLoja.elements.aberta.checked;
+    await api("/loja", json("PUT", dados));
+    alert("Salvo!");
+  };
+</script>
+<h2>Logo</h2>
+<form id="formLogo">
+  <input name="foto" type="file" accept="image/jpeg,image/png,image/webp" required>
+  <button>Enviar logo</button>
+</form>
+<script>
+  formLogo.onsubmit = async (e) => {
+    e.preventDefault();
+    await api("/loja/logo", { method: "PUT", body: new FormData(formLogo) });
+    alert("Logo salva!");
+  };
+</script>

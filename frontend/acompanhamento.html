@@ -1,0 +1,31 @@
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="css/style.css">
+<h1 id="titulo">Seu pedido</h1>
+<h2 id="situacao">Carregando...</h2>
+<p id="pontos"></p>
+<script src="js/api.js"></script>
+<script>
+  const token = encodeURIComponent(new URLSearchParams(location.search).get("t"));
+  const textos = {
+    recebido: "Pedido recebido",
+    confirmado: "Pedido confirmado, em preparo",
+    em_entrega: "Saiu para entrega 🛵",
+    entregue: "Entregue. Bom apetite!",
+    cancelado: "Pedido cancelado"
+  };
+
+  async function carregar() {
+    const p = await api("/pedidos/acompanhar/" + token);
+    titulo.textContent = "Pedido " + p.codigo;
+    situacao.textContent = textos[p.status];
+
+    const f = await api("/fidelidade/pedido/" + token);
+    pontos.textContent = !f.ligada ? "" : f.disponiveis
+      ? `🎁 Você ganhou: ${f.premio}! Fale com a loja.`
+      : `⭐ ${f.progresso} de ${f.meta} pedidos para ganhar ${f.premio}`;
+  }
+
+  carregar();
+  setInterval(carregar, 15000);
+</script>

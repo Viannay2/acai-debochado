@@ -1,0 +1,43 @@
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../css/style.css">
+<a style="color:#ffd000" href="index.html">← Pedidos</a>
+<h1>Recursos</h1>
+<div id="chaves"></div>
+<h2>Banners</h2>
+<form id="form">
+  <input name="titulo" placeholder="Texto da promoção">
+  <label>Mostrar até (opcional)<input name="ate" type="date"></label>
+  <input name="foto" type="file" accept="image/jpeg,image/png,image/webp" required>
+  <button>Adicionar banner</button>
+</form>
+<div id="lista"></div>
+<script src="../js/api.js"></script>
+<script>
+  function botao(texto, acao) {
+    const b = document.createElement("button");
+    b.textContent = texto;
+    b.onclick = async () => { await acao(); carregar(); };
+    return b;
+  }
+
+  async function carregar() {
+    const estado = await api("/recursos");
+    chaves.replaceChildren(...Object.entries(estado).map(([nome, on]) =>
+      botao(`${nome}: ${on ? "🟢 ligado" : "🔴 desligado"}`,
+            () => api(`/recursos/${nome}?valor=${!on}`, { method: "PUT" }))));
+
+    const banners = await api("/banners/todos");
+    lista.replaceChildren(...banners.map(b =>
+      botao(`Apagar: ${b.titulo || "banner " + b.id}`,
+            () => api("/banners/" + b.id, { method: "DELETE" }))));
+  }
+
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    await api("/banners", { method: "POST", body: new FormData(form) });
+    form.reset();
+    carregar();
+  };
+  carregar();
+</script>

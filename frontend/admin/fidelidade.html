@@ -1,0 +1,44 @@
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../css/style.css">
+<a style="color:#ffd000" href="index.html">← Pedidos</a>
+<h1>Fidelidade</h1>
+<form id="form">
+  <label><input id="ligada" type="checkbox" style="display:inline;width:auto"> Programa ligado</label>
+  <label>Pedidos para ganhar<input id="meta" type="number" min="2" max="100" required></label>
+  <label>Prêmio<input id="premio" maxlength="100" required></label>
+  <button>Salvar</button>
+</form>
+<h2>Prêmios a entregar</h2>
+<div id="lista"></div>
+<script src="../js/api.js"></script>
+<script>
+  async function carregar() {
+    const clientes = await api("/fidelidade/premios");
+    lista.replaceChildren(...clientes.map(c => {
+      const b = document.createElement("button");
+      b.textContent = `${c.nome} (${c.telefone}): ${c.disponiveis} prêmio(s). Marcar 1 como entregue`;
+      b.onclick = async () => {
+        if (!confirm("Entregou o prêmio para " + c.nome + "?")) return;
+        await api("/fidelidade/resgatar/" + c.id, { method: "POST" });
+        carregar();
+      };
+      return b;
+    }));
+  }
+
+  api("/fidelidade/regra").then(r => {
+    ligada.checked = r.ligada;
+    meta.value = r.meta;
+    premio.value = r.premio;
+  });
+
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    await api("/fidelidade/regra", json("PUT", {
+      ligada: ligada.checked, meta: Number(meta.value), premio: premio.value }));
+    alert("Salvo!");
+    carregar();
+  };
+  carregar();
+</script>

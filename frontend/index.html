@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Açaí Debochado - Disk Entrega</title>
+  <meta property="og:title" content="Açaí Debochado - Disk Entrega">
+  <meta property="og:description" content="Sabor que dá o que falar! Peça já.">
+  <meta property="og:image" content="https://SEU-ENDERECO.onrender.com/app/img/capa.jpg">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body style="text-align:center">
+  <img src="img/capa.jpg" alt="Açaí Debochado">
+  <div id="carrossel" style="display:flex;overflow-x:auto;scroll-snap-type:x mandatory"></div>
+  <h1>Sabor que dá o que falar!</h1>
+  <p id="aviso"></p>
+  <a href="cardapio.html"><button>🛒 Fazer meu pedido</button></a>
+  <button id="compartilhar" hidden>📤 Compartilhar</button>
+  <a id="jogar" href="jogo.html" hidden style="color:#ffd000">🎮 Jogar Pega o Açaí</a>
+  <script src="js/api.js"></script>
+  <script src="js/recursos.js"></script>
+  <script>
+    api("/recursos").then(r => { jogar.hidden = !r.jogo; });
+  </script>
+</body>
+</html>

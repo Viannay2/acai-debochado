@@ -1,0 +1,87 @@
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="css/style.css">
+<h1>Confirmar pedido</h1>
+<a href="cardapio.html">← Voltar ao cardápio</a>
+<div id="resumo"></div>
+<h2 id="valor"></h2>
+<form id="form">
+  <select name="agendado_para" id="quando"></select>
+  <input name="nome" placeholder="Seu nome" required>
+  <input name="telefone" inputmode="numeric" placeholder="Telefone com DDD (só números)" required>
+  <input name="endereco" placeholder="Rua, número, complemento" required>
+  <select name="bairro_id" id="bairros" required></select>
+  <select name="forma_pagamento">
+    <option value="pix">Pix na entrega</option>
+    <option value="dinheiro">Dinheiro</option>
+    <option value="cartao">Cartão na entrega</option>
+  </select>
+  <input name="observacao" id="observacao" maxlength="300" placeholder="Observação (ex.: troco para 50)">
+  <p style="font-size:13px">Privacidade: usamos seu nome, telefone e endereço para preparar, entregar e acompanhar seu pedido (e a fidelidade, quando ativa). Para consultar, corrigir ou apagar seus dados, fale com a loja.</p>
+  <button id="enviar" disabled>Confirmar pedido</button>
+</form>
+<script src="js/api.js"></script>
+<script>
+  const itens = JSON.parse(sessionStorage.getItem("carrinho") || "[]");
+  const dinheiro = (v) => "R$ " + Number(v).toFixed(2).replace(".", ",");
+  let taxas = [], mostrarZap = false;
+
+  function mostrarValor() {
+    const soma = itens.reduce((s, i) => s + i.preco * i.quantidade, 0);
+    const bairro = taxas.find(b => b.id == bairros.value);
+    const taxa = bairro ? Number(bairro.taxa) : 0;
+    valor.textContent = `Total: ${dinheiro(soma + taxa)} (entrega ${dinheiro(taxa)})`;
+  }
+
+  async function preparar() {
+    const loja = await api("/loja/publica");
+    const recursos = await api("/recursos");
+    mostrarZap = recursos.whatsapp;
+    if (loja.aberta) quando.add(new Option("Entregar agora", ""));
+    if (recursos.agendamento) {
+      for (const h of await api("/horarios/opcoes")) {
+        const texto = new Date(h).toLocaleString("pt-BR",
+          { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+        quando.add(new Option("Agendar: " + texto, h));
+      }
+    }
+    if (quando.options.length) enviar.disabled = false;
+    else quando.add(new Option("Loja fechada no momento", ""));
+  }
+
+  itens.forEach(i => {
+    const linha = document.createElement("p");
+    linha.textContent = `${i.quantidade}x ${i.nome} ${i.nomes.join(", ")} - ${dinheiro(i.preco * i.quantidade)}`;
+    resumo.append(linha);
+  });
+  observacao.value = sessionStorage.getItem("obs") || "";
+
+  api("/bairros").then(lista => {
+    taxas = lista;
+    lista.forEach(b => bairros.add(new Option(b.nome, b.id)));
+    mostrarValor();
+  });
+  bairros.onchange = mostrarValor;
+  preparar();
+
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    enviar.disabled = true;
+    try {
+      const dados = Object.fromEntries(new FormData(form));
+      dados.agendado_para = dados.agendado_para || null;
+      const r = await api("/pedidos", json("POST", { ...dados, itens }));
+      sessionStorage.removeItem("carrinho");
+      sessionStorage.removeItem("obs");
+      resumo.replaceChildren();
+      valor.textContent = "";
+      const zap = mostrarZap
+        ? `<a href="https://wa.me/55${r.whatsapp}?text=Pedido%20${r.codigo}">Falar no WhatsApp</a>` : "";
+      form.innerHTML = `<h2>Pedido ${r.codigo} enviado!</h2>
+        <p>Total: ${dinheiro(r.total)}</p>
+        <p><a href="acompanhamento.html?t=${r.token}">Acompanhar pedido</a></p>${zap}`;
+    } catch {
+      enviar.disabled = false;
+    }
+  };
+</script>

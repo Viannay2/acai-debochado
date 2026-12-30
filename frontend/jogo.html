@@ -1,0 +1,59 @@
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="css/style.css">
+<a style="color:#ffd000" href="index.html">← Voltar</a>
+<h1>Pega o Açaí</h1>
+<h2 id="info">Toque em começar</h2>
+<div id="campo" style="position:relative;height:300px;background:#2a1540;border-radius:16px">
+  <span id="fruta" hidden style="position:absolute;font-size:48px;cursor:pointer">🫐</span>
+</div>
+<button id="comecar">Começar</button>
+<h2>Placar da semana</h2>
+<ol id="lista"></ol>
+<script src="js/api.js"></script>
+<script>
+  let pontos = 0;
+
+  function mover() {
+    fruta.style.left = Math.random() * (campo.clientWidth - 60) + "px";
+    fruta.style.top = Math.random() * 230 + "px";
+  }
+
+  async function carregar() {
+    const placar = await api("/placar");
+    lista.replaceChildren(...placar.map(p => {
+      const li = document.createElement("li");
+      li.textContent = `${p.apelido}: ${p.pontos}`;
+      return li;
+    }));
+  }
+
+  fruta.onpointerdown = () => {
+    pontos++;
+    mover();
+  };
+
+  comecar.onclick = () => {
+    let tempo = 30;
+    pontos = 0;
+    comecar.disabled = true;
+    fruta.hidden = false;
+    mover();
+    const relogio = setInterval(async () => {
+      tempo--;
+      info.textContent = `⏱ ${tempo}s - ${pontos} ponto(s)`;
+      if (tempo > 0) return;
+      clearInterval(relogio);
+      fruta.hidden = true;
+      comecar.disabled = false;
+      const apelido = pontos && prompt(`${pontos} pontos! Seu apelido para o placar:`);
+      if (apelido) {
+        await api("/placar", json("POST", {
+          apelido: apelido.slice(0, 20), pontos: Math.min(pontos, 100) }));
+        carregar();
+      }
+    }, 1000);
+  };
+
+  carregar();
+</script>

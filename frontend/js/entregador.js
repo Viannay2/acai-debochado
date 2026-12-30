@@ -1,0 +1,68 @@
+// Lógica da área do entregador (fase 2).
+
+
+let rastreio = null, ultimoEnvio = 0;
+
+turno.onclick = async () => {
+  if (rastreio !== null) {
+    navigator.geolocation.clearWatch(rastreio);
+    rastreio = null;
+    await api("/localizacao", { method: "DELETE" });
+    turno.textContent = "Iniciar turno (compartilha sua localização)";
+    return;
+  }
+  rastreio = navigator.geolocation.watchPosition(({ coords }) => {
+    if (Date.now() - ultimoEnvio < 15000) return;
+    ultimoEnvio = Date.now();
+    api("/localizacao", json("PUT", {
+      latitude: coords.latitude, longitude: coords.longitude }));
+  }, () => {
+    navigator.geolocation.clearWatch(rastreio);
+    rastreio = null;
+    turno.textContent = "Iniciar turno (compartilha sua localização)";
+    alert("Não consegui a localização. Permita o acesso no navegador.");
+  }, { enableHighAccuracy: true });
+  turno.textContent = "Encerrar turno (parar localização)";
+};
+
+function el(tag, texto) {
+  const e = document.createElement(tag);
+  e.textContent = texto;
+  return e;
+}
+
+function link(texto, url) {
+  const a = el("a", texto);
+  a.href = url;
+  a.target = "_blank";
+  a.style.cssText = "display:block;color:#ffd000;padding:8px 0";
+  return a;
+}
+
+async function carregar() {
+  const pedidos = await api("/minhas-entregas");
+  lista.replaceChildren(el("h2", `${pedidos.length} entrega(s)`), ...pedidos.map(p => {
+    const bloco = el("section", "");
+    const destino = encodeURIComponent(p.endereco);
+    const botao = el("button", "Finalizar entrega");
+    botao.onclick = async () => {
+      if (!confirm("Entregou o pedido " + p.codigo + "?")) return;
+      await api(`/minhas-entregas/${p.id}/finalizar`, { method: "PUT" });
+      carregar();
+    };
+    bloco.append(
+      el("h3", "#" + p.codigo),
+      el("p", `${p.cliente} (${p.telefone})`),
+      el("p", p.endereco),
+      ...p.itens.map(i => el("p", i)),
+      el("p", `R$ ${p.total.toFixed(2)} - ${p.pagamento}. ${p.observacao}`),
+      link("Abrir no Waze", `https://waze.com/ul?q=${destino}&navigate=yes`),
+      link("Abrir no Google Maps",
+           `https://www.google.com/maps/dir/?api=1&destination=${destino}`),
+      botao);
+    return bloco;
+  }));
+}
+
+carregar();
+setInterval(carregar, 15000);

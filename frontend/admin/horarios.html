@@ -1,0 +1,38 @@
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../css/style.css">
+<a style="color:#ffd000" href="recursos.html">← Recursos</a>
+<h1>Horários</h1>
+<p>Deixe em branco os dias em que a loja não abre.</p>
+<form id="form">
+  <div id="semana"></div>
+  <label>Antecedência mínima (minutos)<input id="antecedencia" type="number" min="0" max="1440" required></label>
+  <label>Agendar até quantos dias à frente<input id="dias" type="number" min="0" max="30" required></label>
+  <button>Salvar</button>
+</form>
+<script src="../js/api.js"></script>
+<script>
+  const nomes = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"];
+  semana.innerHTML = nomes.map((n, i) =>
+    `<h3>${n}</h3>Abre <input type="time" id="abre${i}"> Fecha <input type="time" id="fecha${i}">`).join("");
+  const campo = (id) => document.getElementById(id);
+
+  api("/horarios").then(d => {
+    antecedencia.value = d.antecedencia;
+    dias.value = d.dias;
+    d.horarios.forEach(h => {
+      campo("abre" + h.dia).value = h.abre;
+      campo("fecha" + h.dia).value = h.fecha;
+    });
+  });
+
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const horarios = nomes
+      .map((_, i) => ({ dia: i, abre: campo("abre" + i).value, fecha: campo("fecha" + i).value }))
+      .filter(h => h.abre && h.fecha);
+    await api("/horarios", json("PUT", {
+      antecedencia: Number(antecedencia.value), dias: Number(dias.value), horarios }));
+    alert("Salvo!");
+  };
+</script>

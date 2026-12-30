@@ -1,0 +1,101 @@
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../css/style.css">
+<h1>Pedidos</h1>
+<a href="cardapio.html">Cardápio</a> |
+<a href="configuracoes.html">Configurações</a> |
+<a href="recursos.html">Recursos</a> |
+<a href="horarios.html">Horários</a> |
+<a href="fidelidade.html">Fidelidade</a>
+<div id="lista"></div>
+<h2>Entregadores no mapa</h2>
+<div id="mapa"></div>
+<script src="../js/api.js"></script>
+<script>
+  const mensagens = {
+    recebido: "recebemos o seu pedido",
+    confirmado: "seu pedido foi confirmado",
+    em_entrega: "seu pedido saiu para entrega 🛵",
+    entregue: "seu pedido foi entregue. Obrigado!",
+    cancelado: "seu pedido foi cancelado"
+  };
+
+  function el(tag, texto, acao) {
+    const e = document.createElement(tag);
+    e.textContent = texto;
+    if (acao) e.onclick = acao;
+    return e;
+  }
+
+  async function mudar(id, status, entregador_id = null) {
+    await api("/painel/pedidos/" + id, json("PUT", { status, entregador_id }));
+    carregar();
+  }
+
+  function avisar(p) {
+    const texto = `Olá, ${p.cliente}! Pedido ${p.codigo}: ${mensagens[p.status]}.`;
+    window.open(`https://wa.me/55${p.telefone}?text=${encodeURIComponent(texto)}`, "_blank");
+  }
+
+  function cartao(p, entregadores, recursos) {
+    const bloco = el("section", "");
+    bloco.append(
+      el("h3", `#${p.codigo} - ${p.status}`),
+      el("p", `${p.cliente} (${p.telefone})`),
+      el("p", p.endereco),
+      ...p.itens.map(i => el("p", i)),
+      el("p", `R$ ${p.total.toFixed(2)} - ${p.pagamento}. ${p.observacao}`));
+
+    if (!["entregue", "cancelado"].includes(p.status)) {
+      const escolha = el("select", "");
+      escolha.add(new Option("Enviar com...", ""));
+      entregadores.forEach(u => escolha.add(new Option(u.nome, u.id)));
+      escolha.value = p.status === "em_entrega" ? p.entregador_id : "";
+      escolha.onchange = () => {
+        if (escolha.value) mudar(p.id, "em_entrega", Number(escolha.value));
+      };
+      bloco.append(
+        ...(p.status === "recebido" ? [el("button", "Confirmar", () => mudar(p.id, "confirmado"))] : []),
+        escolha,
+        el("button", "Cancelar", () => confirm("Cancelar pedido?") && mudar(p.id, "cancelado")));
+    }
+    if (recursos.aviso) bloco.append(el("button", "📲 Avisar cliente", () => avisar(p)));
+    return bloco;
+  }
+
+  function titulo(texto) {
+    const h = el("h2", texto);
+    h.style.gridColumn = "1 / -1";
+    return h;
+  }
+
+  async function carregar() {
+    const recursos = await api("/recursos");
+    const entregadores = await api("/entregadores");
+    const pedidos = await api("/painel/pedidos");
+    const agendados = pedidos
+      .filter(p => p.agendado && ["recebido", "confirmado"].includes(p.status))
+      .sort((a, b) => a.agendado.localeCompare(b.agendado));
+    const outros = pedidos.filter(p => !agendados.includes(p));
+    const montar = (p) => cartao(p, entregadores, recursos);
+
+    lista.replaceChildren(
+      ...(agendados.length ? [titulo("⏰ Agendados"), ...agendados.map(montar)] : []),
+      titulo("Pedidos"), ...outros.map(montar));
+
+    const posicoes = await api("/localizacoes");
+    mapa.replaceChildren(...posicoes.map(e => {
+      const hora = new Date(e.quando).toLocaleTimeString("pt-BR");
+      const a = el("a", `${e.nome}: ver no mapa (atualizado às ${hora})`);
+      a.href = `https://www.google.com/maps?q=${e.latitude},${e.longitude}`;
+      a.target = "_blank";
+      a.style.cssText = "display:block;padding:8px 0";
+      return a;
+    }));
+  }
+
+  carregar();
+  setInterval(() => {
+    if (document.activeElement.tagName !== "SELECT") carregar();
+  }, 15000);
+</script>
