@@ -9,7 +9,32 @@ from routes.produtos import salvar_foto
 
 router = APIRouter()
 admin = [Depends(somente_admin)]
-Nome = Literal["banners", "compartilhar", "aviso", "agendamento", "jogo", "whatsapp"]
+Nome = Literal[
+    "banners", "compartilhar", "aviso", "agendamento", "jogo", "whatsapp",
+    # Criados em 2026-12-31: nascem ligados (comportamento atual da loja)
+    "montar_acai", "montar_hamburguer", "gorjeta", "foto_motoboy",
+    "conta_cliente", "repetir_pedido", "conversa", "pix_online",
+    "sobre_loja",
+    # Pagamentos: fonte única aqui (Recursos); Configurações guarda só
+    # os dados (chave Pix, credenciais). Sem linha na tabela, vale o
+    # valor antigo das colunas aceita_* (ver configuracoes.pagamentos).
+    "pagamento_pix", "pagamento_dinheiro", "pagamento_debito_entrega",
+    "pagamento_credito_entrega", "pagamento_debito_online",
+    "pagamento_credito_online", "pagamento_pix_automatico",
+]
+
+# Padrão de cada chave quando a loja nunca mexeu nela.
+PADRAO = {
+    "whatsapp": True,
+    "montar_acai": True, "montar_hamburguer": True, "gorjeta": True,
+    "foto_motoboy": True, "conta_cliente": True, "repetir_pedido": True,
+    "conversa": True, "pix_online": True, "sobre_loja": True,
+    "pagamento_pix": True, "pagamento_dinheiro": True,
+    "pagamento_debito_entrega": True, "pagamento_credito_entrega": True,
+    # Gateway ainda "em breve": nasce desligado, como estava.
+    "pagamento_debito_online": False, "pagamento_credito_online": False,
+    "pagamento_pix_automatico": False,
+}
 
 class Chave(Base):
     __tablename__ = "chaves"
@@ -36,7 +61,17 @@ class Pontuacao(BaseModel):
 
 def ligada(db, nome):
     c = db.get(Chave, nome)
-    return c.ligada if c else nome == "whatsapp"  # WhatsApp começa ligado
+    if c is not None and c.ligada is not None:
+        return bool(c.ligada)
+    return PADRAO.get(nome, False)
+
+def definida(db, nome):
+    """Valor gravado da chave, ou None se a loja nunca mexeu nela."""
+    c = db.get(Chave, nome)
+    return None if c is None or c.ligada is None else bool(c.ligada)
+
+def definir(db, nome, valor):
+    db.merge(Chave(nome=nome, ligada=bool(valor)))
 
 @router.get("/recursos")
 def ver(db=Depends(get_db)):

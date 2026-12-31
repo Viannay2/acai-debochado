@@ -19,7 +19,7 @@
   <div id="barra-final"><h3 id="total"></h3><button id="continuar">Finalizar →</button></div>
 </div>
 <h1>Cardápio</h1>
-<p><a href="conta.html">👤 Meus pedidos e endereços</a></p>
+<p id="linkConta"><a href="conta.html">👤 Meus pedidos e endereços</a></p>
 <div id="lista"></div>
 <input id="obs" maxlength="300" placeholder="Observação (ex.: troco para 50)">
 <div id="veu" hidden><div id="janela"></div></div>
@@ -30,5 +30,6 @@
 <section id="sobreLoja"></section>
 <footer style="text-align:center;padding:14px 12px 20px;font-size:11px;opacity:.45;letter-spacing:.3px">desenvolvido por Armindo</footer>
 <script src="js/sobre-loja.js"></script>
+<script>api("/recursos").then(r => { linkConta.hidden = !r.conta_cliente; }).catch(() => {});</script>
 </body>
 </html>

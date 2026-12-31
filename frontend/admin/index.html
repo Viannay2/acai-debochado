@@ -165,8 +165,10 @@
       "💬 Conversa" + (p.mensagens_nao_lidas
         ? ` (${p.mensagens_nao_lidas} nova(s))` : ""));
     conversaBtn.onclick = () => abrirConversa(p, bloco);
-    bloco.append(conversaBtn,
-      el("button", "🔑 Novo código p/ cliente", () => novoCodigo(p)));
+    if (recursos.conversa) bloco.append(conversaBtn);
+    if (recursos.conta_cliente)
+      bloco.append(el("button", "🔑 Novo código p/ cliente",
+                      () => novoCodigo(p)));
     return bloco;
   }
 

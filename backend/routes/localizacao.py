@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from auth import get_db, somente_loja, usuario_atual
 from models import Cliente, ItemPedido, Mensagem, Pedido, Usuario, agora
+from routes.recursos import ligada
 
 router = APIRouter()
 
@@ -70,6 +71,8 @@ def _entrega_do_motoboy(db, u, id):
 
 @router.get("/minhas-entregas/{id}/mensagens")
 def mensagens_entrega(id: int, u=Depends(usuario_atual), db=Depends(get_db)):
+    if not ligada(db, "conversa"):
+        raise HTTPException(403, "Conversa está desligada pela loja")
     p = _entrega_do_motoboy(db, u, id)
     lista = (db.query(Mensagem).filter_by(cliente_id=p.cliente_id)
              .order_by(Mensagem.id).limit(200).all())
@@ -78,6 +81,8 @@ def mensagens_entrega(id: int, u=Depends(usuario_atual), db=Depends(get_db)):
 @router.post("/minhas-entregas/{id}/mensagens")
 def responder_entrega(id: int, d: TextoMotoboy, u=Depends(usuario_atual),
                       db=Depends(get_db)):
+    if not ligada(db, "conversa"):
+        raise HTTPException(403, "Conversa está desligada pela loja")
     p = _entrega_do_motoboy(db, u, id)
     db.add(Mensagem(cliente_id=p.cliente_id, pedido_id=p.id,
                     autor="motoboy", texto=d.texto.strip()))

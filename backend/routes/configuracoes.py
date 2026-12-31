@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field, field_validator
 from auth import get_db, somente_admin
 from models import Bairro, Configuracao, Usuario
 from routes.produtos import salvar_foto
+from routes.recursos import definida, definir, ligada
 
 router = APIRouter(tags=["Configurações"])
 admin = [Depends(somente_admin)]
@@ -14,11 +15,12 @@ class Loja(BaseModel):
     aberta: bool
     itens_gratis: int = Field(5, ge=-1, le=100)  # -1 = ilimitado
     preco_extra: Decimal = Field(2, ge=0)
-    # Pagamentos: loja liga/desliga cada forma
-    aceita_dinheiro: bool = True
-    aceita_pix: bool = True
-    aceita_debito_entrega: bool = True
-    aceita_credito_entrega: bool = True
+    # Pagamentos: liga/desliga mora em Recursos (fonte única); aqui só
+    # aceitamos o campo antigo p/ gravar na mesma chave, sem divergir.
+    aceita_dinheiro: bool | None = None  # interruptor mora em Recursos
+    aceita_pix: bool | None = None  # interruptor mora em Recursos
+    aceita_debito_entrega: bool | None = None  # interruptor mora em Recursos
+    aceita_credito_entrega: bool | None = None  # interruptor mora em Recursos
     pix_chave: str | None = Field("", max_length=100)
     pix_nome: str | None = Field("", max_length=100)
     pix_cidade: str | None = Field("", max_length=60)
@@ -27,9 +29,9 @@ class Loja(BaseModel):
     gateway_provedor: str | None = Field("", max_length=40)
     gateway_public_key: str | None = Field("", max_length=200)
     gateway_secret: str | None = Field("", max_length=300)  # vazio = mantém
-    aceita_debito_online: bool = False
-    aceita_credito_online: bool = False
-    aceita_pix_automatico: bool = False
+    aceita_debito_online: bool | None = None  # interruptor mora em Recursos
+    aceita_credito_online: bool | None = None  # interruptor mora em Recursos
+    aceita_pix_automatico: bool | None = None  # interruptor mora em Recursos
     # Cadastro da empresa (nome_loja = nome fantasia)
     razao_social: str | None = Field("", max_length=150)
     cnpj: str | None = Field("", max_length=18)
@@ -121,7 +123,33 @@ def empresa_publica(loja):
     }
     return {k: v for k, v in dados.items() if v}
 
-def pagamentos(loja):
+# chave em Recursos -> coluna antiga (só p/ quem já tinha configurado)
+_PAGAMENTOS = {
+    "pagamento_pix": "aceita_pix",
+    "pagamento_dinheiro": "aceita_dinheiro",
+    "pagamento_debito_entrega": "aceita_debito_entrega",
+    "pagamento_credito_entrega": "aceita_credito_entrega",
+    "pagamento_debito_online": "aceita_debito_online",
+    "pagamento_credito_online": "aceita_credito_online",
+    "pagamento_pix_automatico": "aceita_pix_automatico",
+}
+
+def _aceita(db, loja, chave):
+    """Fonte única: a chave em Recursos.
+
+    Se a loja nunca mexeu no interruptor novo, vale o que ela já tinha
+    marcado nas Configurações (coluna aceita_*), p/ não mudar nada.
+    """
+    valor = definida(db, chave) if db is not None else None
+    if valor is not None:
+        return valor
+    antigo = getattr(loja, _PAGAMENTOS[chave], None) if loja else None
+    return bool(antigo) if antigo is not None else ligada(db, chave) \
+        if db is not None else chave not in (
+            "pagamento_debito_online", "pagamento_credito_online",
+            "pagamento_pix_automatico")
+
+def pagamentos(db, loja):
     """Formas de pagamento que o cliente pode escolher hoje."""
     if not loja:
         return {"dinheiro": True, "pix": True, "pix_online": False,
@@ -129,12 +157,14 @@ def pagamentos(loja):
                 "debito_online": False, "credito_online": False,
                 "pix_automatico": False}
     gateway = bool(loja.gateway_provedor and loja.gateway_secret)
+    pix = _aceita(db, loja, "pagamento_pix")
     return {
-        "dinheiro": bool(loja.aceita_dinheiro),
-        "pix": bool(loja.aceita_pix),
-        "pix_online": bool(loja.aceita_pix and loja.pix_chave),
-        "debito_entrega": bool(loja.aceita_debito_entrega),
-        "credito_entrega": bool(loja.aceita_credito_entrega),
+        "dinheiro": _aceita(db, loja, "pagamento_dinheiro"),
+        "pix": pix,
+        "pix_online": bool(pix and loja.pix_chave
+                           and (db is None or ligada(db, "pix_online"))),
+        "debito_entrega": _aceita(db, loja, "pagamento_debito_entrega"),
+        "credito_entrega": _aceita(db, loja, "pagamento_credito_entrega"),
         # Online só aparece p/ cliente quando o gateway cobrar de verdade;
         # por ora fica "em breve" nas configurações, sem fingir cobrança.
         "debito_online": False,
@@ -162,6 +192,8 @@ def ver_loja(db=Depends(get_db)):
     dados = {c.name: getattr(loja, c.name)
              for c in Configuracao.__table__.columns}
     dados.pop("gateway_secret", None)  # segredo nunca sai do servidor
+    for chave, campo in _PAGAMENTOS.items():
+        dados[campo] = _aceita(db, loja, chave)
     dados["gateway_configurado"] = bool(loja.gateway_secret)
     if dados.get("preco_extra") is not None:
         dados["preco_extra"] = float(dados["preco_extra"])
@@ -173,6 +205,13 @@ def salvar_loja(dados: Loja, db=Depends(get_db)):
     for campo, valor in dados.model_dump().items():
         if campo == "gateway_secret" and not valor:
             continue  # campo vazio na tela não apaga o segredo salvo
+        if campo in _PAGAMENTOS.values():
+            # Interruptor de pagamento mora em Recursos: grava na chave
+            # (fonte única). Ausente/None = não mexe.
+            if valor is not None:
+                chave = next(k for k, v in _PAGAMENTOS.items() if v == campo)
+                definir(db, chave, valor)
+            continue
         if valor is None:
             valor = ""
         setattr(loja, campo, valor)
@@ -185,13 +224,15 @@ def publica(db=Depends(get_db)):
     if not loja:
         return {"nome": "Minha Loja", "logo": None, "aberta": False,
                 "whatsapp": None, "itens_gratis": 5, "preco_extra": 2.0,
-                "pagamentos": pagamentos(None), "empresa": {}}
+                "pagamentos": pagamentos(db, None), "empresa": {}}
     return {"nome": loja.nome_loja, "logo": loja.logo_url,
             "aberta": loja.aberta, "whatsapp": loja.whatsapp,
             "itens_gratis": loja.itens_gratis if loja.itens_gratis is not None else 5,
             "preco_extra": float(loja.preco_extra) if loja.preco_extra is not None else 2.0,
-            "pagamentos": pagamentos(loja),
-            "empresa": empresa_publica(loja)}
+            "pagamentos": pagamentos(db, loja),
+            # "Sobre a loja" desligado em Recursos: nenhum dado da empresa
+            "empresa": empresa_publica(loja) if ligada(db, "sobre_loja")
+                       else {}}
 
 @router.put("/loja/logo", dependencies=admin)
 def enviar_logo(foto: UploadFile = File(...), db=Depends(get_db)):

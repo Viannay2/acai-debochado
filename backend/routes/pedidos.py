@@ -51,6 +51,13 @@ def montar_item(db, loja, item):
     if any(c is None or c.produto_id != p.id for c in comps + excluidos):
         raise HTTPException(400, "Complemento inválido")
     tipo = p.tipo or "simples"
+    # Montar desligado em Recursos: produto vai simples, sem montagem
+    if tipo == "acai" and (comps or excluidos) \
+            and not ligada(db, "montar_acai"):
+        raise HTTPException(400, "Montar açaí está desligado pela loja")
+    if tipo == "hamburguer" and (comps or excluidos) \
+            and not ligada(db, "montar_hamburguer"):
+        raise HTTPException(400, "Montar hambúrguer está desligado pela loja")
     preco = Decimal(p.preco)
     partes = []
 
@@ -118,7 +125,7 @@ def criar(d: NovoPedido, db=Depends(get_db)):
         obs = f"⏰ AGENDADO {quando:%d/%m às %H:%M}. {obs}"[:300]
     elif not loja.aberta:
         raise HTTPException(400, "A loja está fechada")
-    aceitos = pagamentos(loja)
+    aceitos = pagamentos(db, loja)
     forma = {"cartao": "credito_entrega"}.get(d.forma_pagamento, d.forma_pagamento)
     if forma == "pix":  # cliente antigo: online se houver chave, senão entrega
         forma = "pix_online" if aceitos["pix_online"] else "pix_entrega"
@@ -145,7 +152,7 @@ def criar(d: NovoPedido, db=Depends(get_db)):
         db.add(cliente)
         db.flush()
     cliente.nome = d.nome
-    if not cliente.codigo_hash:
+    if ligada(db, "conta_cliente") and not cliente.codigo_hash:
         # 1º pedido: gera o código de acesso ao histórico (mostrado 1 vez)
         codigo_acesso = gerar_codigo(db, cliente)
 
@@ -227,7 +234,10 @@ def acompanhar(token: str, db=Depends(get_db)):
         u = db.get(Usuario, p.entregador_id)
         if u:
             saida["motoboy"] = {
-                "nome": u.nome, "foto_url": u.foto_url,
+                "nome": u.nome,
+                # Foto do motoboy desligada em Recursos: cliente não vê
+                "foto_url": u.foto_url if ligada(db, "foto_motoboy")
+                            else None,
                 "telefone": u.telefone if p.status == "em_entrega" else None}
     if loja and p.forma_pagamento == "pix_online" and \
             p.pagamento_status in ("aguardando_pix", "cliente_diz_pago"):
@@ -260,11 +270,14 @@ def dar_gorjeta(token: str, d: Gorjeta, db=Depends(get_db)):
     complementar do valor; senão fica p/ pagar na entrega.
     """
     p = _por_token(db, token)
+    if not ligada(db, "gorjeta"):
+        raise HTTPException(400, "Gorjeta está desligada pela loja")
     if p.status in ("cancelado",):
         raise HTTPException(400, "Pedido cancelado")
     loja = db.query(Configuracao).first()
     p.gorjeta = Decimal(p.gorjeta or 0) + d.valor
-    if loja and loja.pix_chave and loja.aceita_pix:
+    if loja and loja.pix_chave and ligada(db, "pix_online") \
+            and pagamentos(db, loja)["pix"]:
         p.gorjeta_status = "aguardando_pix"
     else:
         p.gorjeta_status = "na_entrega"

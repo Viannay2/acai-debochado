@@ -11,10 +11,33 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Açaí Debochado">
 <link rel="stylesheet" href="../css/style.css">
+<style>
+  /* Recursos: fundo suave da identidade roxa (menos branco, sem tema
+     escuro), grupos em cartões e estado óbvio de relance. */
+  body { background:linear-gradient(180deg,#e9ddff 0,#f3ecff 260px,#efe7ff 100%); }
+  .dica-recursos { color:#5b4390; margin:0 0 14px; font-weight:700; }
+  .grupo { background:rgba(255,255,255,.72); border:1px solid #d9c6ff;
+    border-radius:20px; padding:6px 14px 14px; margin:14px 0;
+    box-shadow:0 6px 20px rgba(76,29,149,.08); }
+  .grupo h2 { margin:14px 2px 10px; font-size:20px; }
+  .interruptor { display:flex; align-items:center; gap:12px; text-align:left;
+    background:#fff; color:#2a1540; border:1px solid #e2d4ff; box-shadow:none;
+    padding:14px; margin:8px 0; border-radius:16px; min-height:56px; }
+  .interruptor .rotulo { flex:1; font-weight:800; line-height:1.25; }
+  .interruptor .estado { flex:0 0 auto; font-size:13px; font-weight:800;
+    padding:6px 12px; border-radius:999px; }
+  .interruptor.ligado .estado { background:#dcfce7; color:#15803d; }
+  .interruptor.desligado { opacity:.72; }
+  .interruptor.desligado .estado { background:#fee2e2; color:#b91c1c; }
+  #form, #lista { background:rgba(255,255,255,.72); border:1px solid #d9c6ff;
+    border-radius:20px; padding:14px; margin:12px 0; }
+  #lista:empty { display:none; }
+</style>
 </head>
 <body>
 <a href="index.html">← Pedidos</a>
 <h1>Recursos</h1>
+<p class="dica-recursos">Ligue ou desligue cada função da loja. Tudo num lugar só: o que estiver desligado some para o cliente.</p>
 <div id="chaves"></div>
 <h2>Banners</h2>
 <form id="form">
@@ -33,11 +56,65 @@
     return b;
   }
 
+  // Grupos e rótulos claros; a chave técnica fica só no código.
+  const GRUPOS = [
+    ["Cardápio", [
+      ["banners", "Banners de promoção na página inicial"],
+      ["montar_acai", "Montar açaí (meio, cima e calda)"],
+      ["montar_hamburguer", "Montar hambúrguer (tirar/adicionar item)"],
+      ["sobre_loja", "Seção \"Sobre a loja\" (endereço e dados da empresa)"],
+      ["compartilhar", "Botão de compartilhar"],
+      ["jogo", "Jogo Pega o Açaí"],
+    ]],
+    ["Cliente", [
+      ["conta_cliente", "Conta do cliente (histórico e endereços)"],
+      ["repetir_pedido", "Repetir pedido e favorito"],
+      ["conversa", "Conversa com a loja"],
+      ["whatsapp", "Botão de WhatsApp"],
+      ["agendamento", "Agendamento de pedidos"],
+      ["aviso", "Avisar cliente pelo WhatsApp (painel)"],
+    ]],
+    ["Entrega", [
+      ["foto_motoboy", "Foto do motoboy para o cliente"],
+      ["gorjeta", "Gorjeta para o motoboy"],
+    ]],
+    ["Pagamentos", [
+      ["pagamento_pix", "Pix"],
+      ["pix_online", "Pix pelo site (QR Code com o valor)"],
+      ["pagamento_dinheiro", "Dinheiro na entrega"],
+      ["pagamento_debito_entrega", "Cartão de débito na entrega"],
+      ["pagamento_credito_entrega", "Cartão de crédito na entrega"],
+      ["pagamento_debito_online", "Débito online (em breve, precisa conectar conta)"],
+      ["pagamento_credito_online", "Crédito online (em breve, precisa conectar conta)"],
+      ["pagamento_pix_automatico", "Pix com confirmação automática (em breve)"],
+    ]],
+  ];
+
   async function carregar() {
     const estado = await api("/recursos");
-    chaves.replaceChildren(...Object.entries(estado).map(([nome, on]) =>
-      botao(`${nome}: ${on ? "🟢 ligado" : "🔴 desligado"}`,
-            () => api(`/recursos/${nome}?valor=${!on}`, { method: "PUT" }))));
+    const blocos = [];
+    for (const [grupo, itens] of GRUPOS) {
+      const cartao = document.createElement("section");
+      cartao.className = "grupo";
+      const titulo = document.createElement("h2");
+      titulo.textContent = grupo;
+      cartao.append(titulo, ...itens.map(([nome, rotulo]) => {
+        const on = !!estado[nome];
+        const b = botao("", () =>
+          api(`/recursos/${nome}?valor=${!on}`, { method: "PUT" }));
+        b.className = "interruptor " + (on ? "ligado" : "desligado");
+        const texto = document.createElement("span");
+        texto.className = "rotulo";
+        texto.textContent = rotulo;
+        const selo = document.createElement("span");
+        selo.className = "estado";
+        selo.textContent = on ? "🟢 ligado" : "🔴 desligado";
+        b.append(texto, selo);
+        return b;
+      }));
+      blocos.push(cartao);
+    }
+    chaves.replaceChildren(...blocos);
 
     const banners = await api("/banners/todos");
     lista.replaceChildren(...banners.map(b =>

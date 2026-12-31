@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 from auth import SECRET_KEY, gerar_hash, get_db, senha_correta, somente_loja
+from routes.recursos import ligada
 from models import (Bairro, Cliente, Complemento, EnderecoCliente, ItemPedido,
                     Mensagem, Pedido, Produto)
 
@@ -32,8 +33,13 @@ def token_cliente(cliente):
                       SECRET_KEY, algorithm="HS256")
 
 
+def _exigir(db, nome, rotulo):
+    if not ligada(db, nome):
+        raise HTTPException(403, rotulo + " está desligado pela loja")
+
 def cliente_atual(c: HTTPAuthorizationCredentials = Depends(bearer),
                   db=Depends(get_db)):
+    _exigir(db, "conta_cliente", "Conta do cliente")
     if not c:
         raise HTTPException(401, "Entre com seu telefone e código")
     try:
@@ -73,6 +79,7 @@ def pedido_saida(db, p):
 
 @router.post("/cliente/acesso")
 def acessar(d: Acesso, db=Depends(get_db)):
+    _exigir(db, "conta_cliente", "Conta do cliente")
     cliente = db.query(Cliente).filter_by(telefone=d.telefone).first()
     if (not cliente or not cliente.codigo_hash
             or not senha_correta(d.codigo, cliente.codigo_hash)):
@@ -131,6 +138,7 @@ def pedido_do_cliente(db, cliente, pedido_id):
 
 @router.put("/cliente/pedidos/{id}/favorito")
 def favoritar(id: int, cliente=Depends(cliente_atual), db=Depends(get_db)):
+    _exigir(db, "repetir_pedido", "Repetir pedido/favorito")
     p = pedido_do_cliente(db, cliente, id)
     p.favorito = not p.favorito
     db.commit()
@@ -140,6 +148,7 @@ def favoritar(id: int, cliente=Depends(cliente_atual), db=Depends(get_db)):
 @router.get("/cliente/repetir/{id}")
 def repetir(id: int, cliente=Depends(cliente_atual), db=Depends(get_db)):
     """Devolve os itens do pedido p/ montar o carrinho de novo."""
+    _exigir(db, "repetir_pedido", "Repetir pedido/favorito")
     p = pedido_do_cliente(db, cliente, id)
     saida = []
     for i in db.query(ItemPedido).filter_by(pedido_id=p.id):
@@ -182,6 +191,7 @@ def mensagem_saida(m):
 
 @router.get("/cliente/mensagens")
 def minhas_mensagens(cliente=Depends(cliente_atual), db=Depends(get_db)):
+    _exigir(db, "conversa", "Conversa com a loja")
     lista = (db.query(Mensagem).filter_by(cliente_id=cliente.id)
              .order_by(Mensagem.id).limit(200).all())
     return [mensagem_saida(m) for m in lista]
@@ -190,6 +200,7 @@ def minhas_mensagens(cliente=Depends(cliente_atual), db=Depends(get_db)):
 @router.post("/cliente/mensagens")
 def enviar_mensagem(d: NovaMensagem, cliente=Depends(cliente_atual),
                     db=Depends(get_db)):
+    _exigir(db, "conversa", "Conversa com a loja")
     pedido_id = None
     if d.pedido_id:
         pedido_id = pedido_do_cliente(db, cliente, d.pedido_id).id
@@ -221,6 +232,7 @@ def novo_codigo(id: int, db=Depends(get_db)):
 
     Só chega a quem está com o número; o código antigo para de valer.
     """
+    _exigir(db, "conta_cliente", "Conta do cliente")
     cliente = db.get(Cliente, id)
     if not cliente:
         raise HTTPException(404, "Cliente não encontrado")
@@ -230,6 +242,7 @@ def novo_codigo(id: int, db=Depends(get_db)):
 
 @router.get("/painel/conversas/{cliente_id}", dependencies=loja)
 def conversa(cliente_id: int, db=Depends(get_db)):
+    _exigir(db, "conversa", "Conversa com a loja")
     lista = (db.query(Mensagem).filter_by(cliente_id=cliente_id)
              .order_by(Mensagem.id).limit(200).all())
     for m in lista:
@@ -244,6 +257,7 @@ class RespostaLoja(BaseModel):
 
 @router.post("/painel/conversas/{cliente_id}", dependencies=loja)
 def responder(cliente_id: int, d: RespostaLoja, db=Depends(get_db)):
+    _exigir(db, "conversa", "Conversa com a loja")
     if not db.get(Cliente, cliente_id):
         raise HTTPException(404, "Cliente não encontrado")
     m = Mensagem(cliente_id=cliente_id, autor="loja", texto=d.texto.strip(),

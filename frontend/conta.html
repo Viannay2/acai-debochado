@@ -38,12 +38,14 @@
     <select name="bairro_id" id="bairrosEndereco" required></select>
     <button class="secundario">Salvar endereço</button>
   </form>
+  <div id="blocoConversa">
   <h2>Conversa com a loja</h2>
   <div id="conversa"></div>
   <form id="formMensagem">
     <input name="texto" maxlength="500" placeholder="Escreva para a loja..." required>
     <button>Enviar mensagem</button>
   </form>
+  </div>
 </div>
 
 <script src="js/api.js"></script>
@@ -55,6 +57,16 @@
     entregue: "Entregue", cancelado: "Cancelado"
   };
 
+  let recursos = { conta_cliente: true, repetir_pedido: true, conversa: true };
+  api("/recursos").then(r => {
+    recursos = r;
+    if (!r.conta_cliente) {
+      entrar.innerHTML = "<p>A conta do cliente está desligada nesta loja. " +
+        "Você pode pedir normalmente pelo cardápio.</p>";
+      conta.hidden = true;
+    }
+    blocoConversa.hidden = !r.conversa;
+  }).catch(() => {});
   api("/loja/publica").then(loja => {
     if (loja.whatsapp) {
       const texto = encodeURIComponent(
@@ -133,7 +145,7 @@
         await capi(`/cliente/pedidos/${p.id}/favorito`, { method: "PUT" });
         mostrarConta();
       };
-      bloco.append(repetir, favorito);
+      if (recursos.repetir_pedido) bloco.append(repetir, favorito);
       return bloco;
     }));
     if (!eu.pedidos.length)
@@ -151,12 +163,12 @@
       bloco.append(apagar);
       return bloco;
     }));
-    carregarConversa();
+    if (recursos.conversa) carregarConversa();
   }
 
   if (localStorage.getItem("cliente_token")) mostrarConta();
   setInterval(() => {
-    if (!conta.hidden) carregarConversa();
+    if (!conta.hidden && recursos.conversa) carregarConversa();
   }, 15000);
 </script>
 <footer style="text-align:center;padding:14px 12px 20px;font-size:11px;opacity:.45;letter-spacing:.3px">desenvolvido por Armindo</footer>

@@ -48,11 +48,10 @@
     <input name="itens_gratis" type="number" min="-1" max="100" step="1"></label>
   <label>Preço de cada item extra (R$)
     <input name="preco_extra" type="number" min="0" step="0.01"></label>
-  <h3>Pagamentos aceitos</h3>
-  <label><input name="aceita_pix" type="checkbox" style="display:inline;width:auto"> Pix</label>
-  <label><input name="aceita_dinheiro" type="checkbox" style="display:inline;width:auto"> Dinheiro na entrega</label>
-  <label><input name="aceita_debito_entrega" type="checkbox" style="display:inline;width:auto"> Cartão de débito na entrega</label>
-  <label><input name="aceita_credito_entrega" type="checkbox" style="display:inline;width:auto"> Cartão de crédito na entrega</label>
+  <h3>Pagamentos</h3>
+  <p style="font-size:13px">Ligar ou desligar Pix, dinheiro e cartões
+  fica tudo num lugar só, em <a href="recursos.html">Recursos</a>.
+  Aqui ficam só os dados (chave Pix e conta de pagamento).</p>
   <h4>Pix gerado na hora (com o valor do pedido)</h4>
   <p style="font-size:13px">Preencha a chave Pix da loja para o cliente pagar
   pelo site com QR Code/copia-e-cola. A loja confirma o recebimento no painel.</p>
@@ -68,9 +67,8 @@
   <input name="gateway_secret" type="password" autocomplete="off"
          placeholder="Chave secreta (fica só no servidor; vazio = manter)">
   <p id="gatewayStatus" style="font-size:13px"></p>
-  <label><input name="aceita_debito_online" type="checkbox" style="display:inline;width:auto"> Débito online (quando conectar)</label>
-  <label><input name="aceita_credito_online" type="checkbox" style="display:inline;width:auto"> Crédito online (quando conectar)</label>
-  <label><input name="aceita_pix_automatico" type="checkbox" style="display:inline;width:auto"> Pix com confirmação automática (quando conectar)</label>
+  <p style="font-size:13px">Débito/crédito online e Pix automático
+  também ligam e desligam em <a href="recursos.html">Recursos</a>.</p>
   <button>Salvar</button>
 </form>
 <h2>Bairros</h2>
@@ -194,11 +192,6 @@ sem acesso a configurações nem ao cardápio.</p>
     formLoja.elements.aberta.checked = loja.aberta;
     formLoja.elements.itens_gratis.value = loja.itens_gratis ?? 5;
     formLoja.elements.preco_extra.value = loja.preco_extra ?? 2;
-    for (const campo of ["aceita_pix", "aceita_dinheiro",
-        "aceita_debito_entrega", "aceita_credito_entrega",
-        "aceita_debito_online", "aceita_credito_online",
-        "aceita_pix_automatico"])
-      formLoja.elements[campo].checked = loja[campo] ?? (campo.includes("entrega") || campo === "aceita_pix" || campo === "aceita_dinheiro");
     formLoja.elements.mostrar_cnpj.checked = !!loja.mostrar_cnpj;
     for (const campo of ["pix_chave", "pix_nome", "pix_cidade",
         "gateway_provedor", "gateway_public_key", "razao_social", "cnpj",
@@ -215,11 +208,6 @@ sem acesso a configurações nem ao cardápio.</p>
     e.preventDefault();
     const dados = Object.fromEntries(new FormData(formLoja));
     dados.aberta = formLoja.elements.aberta.checked;
-    for (const campo of ["aceita_pix", "aceita_dinheiro",
-        "aceita_debito_entrega", "aceita_credito_entrega",
-        "aceita_debito_online", "aceita_credito_online",
-        "aceita_pix_automatico"])
-      dados[campo] = formLoja.elements[campo].checked;
     dados.mostrar_cnpj = formLoja.elements.mostrar_cnpj.checked;
     dados.itens_gratis = Number(dados.itens_gratis);
     dados.preco_extra = Number(dados.preco_extra);

@@ -58,6 +58,7 @@
       formaPagamento.add(new Option("Loja sem forma de pagamento ativa", ""));
     const recursos = await api("/recursos");
     mostrarZap = recursos.whatsapp;
+    window.recursosLoja = recursos;
     if (loja.aberta) quando.add(new Option("Entregar agora", ""));
     if (recursos.agendamento) {
       for (const h of await api("/horarios/opcoes")) {
@@ -79,6 +80,8 @@
 
   async function preencherCliente() {
     if (!localStorage.getItem("cliente_token")) return;
+    const r = await api("/recursos").catch(() => ({}));
+    if (r.conta_cliente === false) return;
     try {
       const eu = await capi("/cliente/eu");
       form.elements.nome.value = eu.nome;
@@ -138,7 +141,8 @@
       form.innerHTML = `<h2>Pedido ${r.codigo} enviado!</h2>
         <p>Total: ${dinheiro(r.total)}</p>${pix}${codigo}
         <p><a href="acompanhamento.html?t=${r.token}">Acompanhar pedido</a></p>
-        <p><a href="conta.html">Meus pedidos</a></p>${zap}`;
+        ${(window.recursosLoja || {}).conta_cliente === false ? ""
+          : '<p><a href="conta.html">Meus pedidos</a></p>'}${zap}`;
     } catch {
       enviar.disabled = false;
     }

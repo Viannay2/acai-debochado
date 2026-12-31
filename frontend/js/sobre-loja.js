@@ -3,6 +3,8 @@
   const caixa = document.getElementById("sobreLoja");
   if (!caixa) return;
   try {
+    const recursos = await api("/recursos").catch(() => ({}));
+    if (recursos.sobre_loja === false) return;
     const loja = await api("/loja/publica");
     const e = loja.empresa || {};
     const linhas = [];

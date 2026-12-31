@@ -3,6 +3,7 @@ let itens = JSON.parse(sessionStorage.getItem("carrinho") || "[]")
   .flatMap(i => Array.from({ length: i.quantidade || 1 },
                            () => ({ ...i, quantidade: 1 })));
 let loja = { itens_gratis: 5, preco_extra: 2 };
+let recursos = { montar_acai: true, montar_hamburguer: true };
 const produtosPorId = {};
 const complementosPorProduto = {};
 
@@ -165,11 +166,13 @@ function criarCard(p) {
   const menos = el("button", "−", "secundario");
   const numero = el("span", "0");
   numero.dataset.contador = p.id;
+  const podeMontar = p.tipo === "acai" ? recursos.montar_acai
+    : p.tipo === "hamburguer" ? recursos.montar_hamburguer : true;
   const montar = el("button",
-    p.tipo === "acai" ? "Montar" : p.tipo === "hamburguer" ? "Montar" : "Adicionar",
-    "montar");
+    podeMontar && ["acai", "hamburguer"].includes(p.tipo)
+      ? "Montar" : "Adicionar", "montar");
   montar.onclick = () => {
-    if (complementosPorProduto[p.id].length) abrirMontagem(p);
+    if (podeMontar && complementosPorProduto[p.id].length) abrirMontagem(p);
     else adicionar(p, [], []);
   };
   menos.onclick = () => {
@@ -186,6 +189,7 @@ function criarCard(p) {
 
 async function carregar() {
   loja = await api("/loja/publica");
+  recursos = await api("/recursos").catch(() => recursos);
   const produtos = await api("/produtos");
   await Promise.all(produtos.map(async p => {
     produtosPorId[p.id] = p;

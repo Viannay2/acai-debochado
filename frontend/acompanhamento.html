@@ -19,6 +19,7 @@
 <div id="pagamento"></div>
 <div id="motoboy"></div>
 <div id="gorjetaBox"></div>
+<div id="blocoConversa">
 <h2>Conversa com a loja</h2>
 <div id="conversa"></div>
 <form id="formMensagem" hidden>
@@ -26,6 +27,7 @@
   <button>Enviar mensagem</button>
 </form>
 <p id="entrarConta"><a href="conta.html">Entre com seu telefone e código para conversar e ver seu histórico</a></p>
+</div>
 <script src="js/api.js"></script>
 <script src="js/cliente.js"></script>
 <script>
@@ -62,6 +64,14 @@
     caixa.append(area, copiar);
     return caixa;
   }
+
+  let recursos = { gorjeta: true, conversa: true, conta_cliente: true };
+  api("/recursos").then(r => {
+    recursos = r;
+    blocoConversa.hidden = !r.conversa;
+    if (!r.conta_cliente) entrarConta.hidden = true;
+    carregar();
+  }).catch(() => {});
 
   async function carregar() {
     const p = await api("/pedidos/acompanhar/" + token);
@@ -116,7 +126,7 @@
         `💛 Gorjeta do motoboy: ${dinheiro(p.gorjeta)}` +
         (p.gorjeta_status === "na_entrega" ? " (pagar na entrega)" :
          p.gorjeta_status === "confirmado" ? " (confirmada)" : "")));
-    if (!["cancelado"].includes(p.status)) {
+    if (recursos.gorjeta && !["cancelado"].includes(p.status)) {
       const caixa = document.createElement("section");
       caixa.append(el("h3", "Dar gorjeta ao motoboy"));
       for (const valor of [2, 5, 10]) {
@@ -151,7 +161,7 @@
   }
 
   async function carregarConversa() {
-    if (!localStorage.getItem("cliente_token")) return;
+    if (!recursos.conversa || !localStorage.getItem("cliente_token")) return;
     entrarConta.hidden = true;
     formMensagem.hidden = false;
     const msgs = await capi("/cliente/mensagens");
