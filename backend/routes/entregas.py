@@ -30,6 +30,9 @@ def listar(db=Depends(get_db)):
             "endereco": f"{p.endereco} - {p.bairro}",
             "pagamento": p.forma_pagamento, "observacao": p.observacao,
             "entregador_id": p.entregador_id, "total": float(total),
+            "gorjeta": float(p.gorjeta or 0),
+            "pagamento_status": p.pagamento_status,
+            "gorjeta_status": p.gorjeta_status or "sem",
             "cliente_id": p.cliente_id,
             "mensagens_nao_lidas": db.query(Mensagem).filter_by(
                 cliente_id=p.cliente_id, autor="cliente", lida_loja=False).count(),
@@ -50,3 +53,18 @@ def mudar(id: int, d: Mudanca, db=Depends(get_db)):
     p.status = d.status
     db.commit()
     return {"ok": True}
+
+
+@router.put("/pedidos/{id}/confirmar-pagamento")
+def confirmar_pagamento(id: int, db=Depends(get_db)):
+    """Loja/atendente confirma que o Pix caiu (conferido no banco)."""
+    p = db.get(Pedido, id)
+    if not p:
+        raise HTTPException(404, "Pedido não encontrado")
+    if p.pagamento_status in ("aguardando_pix", "cliente_diz_pago"):
+        p.pagamento_status = "confirmado"
+    if p.gorjeta_status in ("aguardando_pix", "cliente_diz_pago"):
+        p.gorjeta_status = "confirmado"
+    db.commit()
+    return {"ok": True, "pagamento_status": p.pagamento_status,
+            "gorjeta_status": p.gorjeta_status}

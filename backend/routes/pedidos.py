@@ -9,6 +9,8 @@ from models import *
 from routes.clientes import gerar_codigo, token_cliente
 from routes.horarios import Agendamento, opcoes
 from routes.recursos import ligada
+from routes.configuracoes import pagamentos
+from routes.pix import codigo_pix, qr_svg
 
 router = APIRouter(prefix="/pedidos")
 
@@ -23,7 +25,10 @@ class NovoPedido(BaseModel):
     telefone: str = Field(pattern=r"^\d{10,11}$")
     endereco: str = Field(min_length=5, max_length=250)
     bairro_id: int
-    forma_pagamento: Literal["dinheiro", "pix", "cartao"]
+    # pix = Pix gerado na hora; *_entrega = paga p/ motoboy/na loja.
+    # "cartao"/"pix" antigos continuam aceitos p/ não quebrar cliente velho.
+    forma_pagamento: Literal["dinheiro", "pix", "pix_online", "pix_entrega",
+                             "cartao", "debito_entrega", "credito_entrega"]
     observacao: str = Field("", max_length=300)
     agendado_para: str | None = None
     itens: list[Item] = Field(min_length=1)
@@ -113,6 +118,19 @@ def criar(d: NovoPedido, db=Depends(get_db)):
         obs = f"⏰ AGENDADO {quando:%d/%m às %H:%M}. {obs}"[:300]
     elif not loja.aberta:
         raise HTTPException(400, "A loja está fechada")
+    aceitos = pagamentos(loja)
+    forma = {"cartao": "credito_entrega"}.get(d.forma_pagamento, d.forma_pagamento)
+    if forma == "pix":  # cliente antigo: online se houver chave, senão entrega
+        forma = "pix_online" if aceitos["pix_online"] else "pix_entrega"
+    permitido = {
+        "dinheiro": aceitos["dinheiro"],
+        "pix_online": aceitos["pix_online"],
+        "pix_entrega": aceitos["pix"],
+        "debito_entrega": aceitos["debito_entrega"],
+        "credito_entrega": aceitos["credito_entrega"],
+    }[forma]
+    if not permitido:
+        raise HTTPException(400, "Forma de pagamento não aceita pela loja")
     bairro = db.get(Bairro, d.bairro_id)
     if not bairro:
         raise HTTPException(400, "Bairro não atendido")
@@ -143,7 +161,9 @@ def criar(d: NovoPedido, db=Depends(get_db)):
                     token_acompanhamento=secrets.token_urlsafe(24),
                     cliente_id=cliente.id, endereco=d.endereco,
                     bairro=bairro.nome, taxa_entrega=bairro.taxa,
-                    forma_pagamento=d.forma_pagamento, observacao=obs)
+                    forma_pagamento=forma, observacao=obs,
+                    pagamento_status=("aguardando_pix" if forma == "pix_online"
+                                      else "na_entrega"))
     db.add(pedido)
     db.flush()
     if quando:
@@ -161,7 +181,11 @@ def criar(d: NovoPedido, db=Depends(get_db)):
             quantidade=item.quantidade, preco_unitario=preco))
     db.commit()
     resposta = {"codigo": pedido.codigo, "token": pedido.token_acompanhamento,
-                "total": float(total), "whatsapp": loja.whatsapp}
+                "total": float(total), "whatsapp": loja.whatsapp,
+                "forma_pagamento": forma,
+                "pagamento_status": pedido.pagamento_status}
+    if forma == "pix_online":
+        resposta["pix"] = _pix_do_pedido(loja, pedido, total)
     if codigo_acesso:
         # Só no 1º pedido: quem já tem código entra com ele.
         # Devolver acesso a quem só digitou o número vazaria o histórico.
@@ -169,9 +193,84 @@ def criar(d: NovoPedido, db=Depends(get_db)):
         resposta["cliente_token"] = token_cliente(cliente)
     return resposta
 
-@router.get("/acompanhar/{token}")
-def acompanhar(token: str, db=Depends(get_db)):
+def _pix_do_pedido(loja, pedido, valor, sufixo=""):
+    codigo = codigo_pix(loja.pix_chave, loja.pix_nome or loja.nome_loja,
+                        loja.pix_cidade, valor, pedido.codigo + sufixo)
+    return {"copia_e_cola": codigo, "qr_svg": qr_svg(codigo),
+            "valor": float(valor)}
+
+def _total(db, pedido):
+    itens = db.query(ItemPedido).filter_by(pedido_id=pedido.id).all()
+    return pedido.taxa_entrega + sum(
+        i.preco_unitario * i.quantidade for i in itens)
+
+def _por_token(db, token):
     p = db.query(Pedido).filter_by(token_acompanhamento=token).first()
     if not p:
         raise HTTPException(404, "Pedido não encontrado")
-    return {"codigo": p.codigo, "status": p.status, "id": p.id}
+    return p
+
+@router.get("/acompanhar/{token}")
+def acompanhar(token: str, db=Depends(get_db)):
+    p = _por_token(db, token)
+    loja = db.query(Configuracao).first()
+    total = _total(db, p)
+    gorjeta = Decimal(p.gorjeta or 0)
+    saida = {"codigo": p.codigo, "status": p.status, "id": p.id,
+             "total": float(total), "gorjeta": float(gorjeta),
+             "total_com_gorjeta": float(total + gorjeta),
+             "forma_pagamento": p.forma_pagamento,
+             "pagamento_status": p.pagamento_status,
+             "gorjeta_status": p.gorjeta_status or "sem"}
+    # Motoboy do pedido: nome/foto p/ cliente; telefone só em entrega ativa
+    if p.entregador_id and p.status in ("em_entrega", "entregue"):
+        u = db.get(Usuario, p.entregador_id)
+        if u:
+            saida["motoboy"] = {
+                "nome": u.nome, "foto_url": u.foto_url,
+                "telefone": u.telefone if p.status == "em_entrega" else None}
+    if loja and p.forma_pagamento == "pix_online" and \
+            p.pagamento_status in ("aguardando_pix", "cliente_diz_pago"):
+        saida["pix"] = _pix_do_pedido(loja, p, total)
+    if loja and gorjeta > 0 and p.gorjeta_status in (
+            "aguardando_pix", "cliente_diz_pago"):
+        saida["pix_gorjeta"] = _pix_do_pedido(loja, p, gorjeta, "G")
+    return saida
+
+@router.post("/acompanhar/{token}/ja-paguei")
+def ja_paguei(token: str, db=Depends(get_db)):
+    """Cliente avisa que pagou o Pix; a loja confirma no painel."""
+    p = _por_token(db, token)
+    if p.pagamento_status == "aguardando_pix":
+        p.pagamento_status = "cliente_diz_pago"
+    if p.gorjeta_status == "aguardando_pix":
+        p.gorjeta_status = "cliente_diz_pago"
+    db.commit()
+    return {"ok": True, "pagamento_status": p.pagamento_status,
+            "gorjeta_status": p.gorjeta_status}
+
+class Gorjeta(BaseModel):
+    valor: Decimal = Field(gt=0, le=500)
+
+@router.post("/acompanhar/{token}/gorjeta")
+def dar_gorjeta(token: str, d: Gorjeta, db=Depends(get_db)):
+    """Gorjeta do motoboy registrada no pedido.
+
+    Se o pedido foi Pix online (ou a loja tem chave Pix), gera Pix
+    complementar do valor; senão fica p/ pagar na entrega.
+    """
+    p = _por_token(db, token)
+    if p.status in ("cancelado",):
+        raise HTTPException(400, "Pedido cancelado")
+    loja = db.query(Configuracao).first()
+    p.gorjeta = Decimal(p.gorjeta or 0) + d.valor
+    if loja and loja.pix_chave and loja.aceita_pix:
+        p.gorjeta_status = "aguardando_pix"
+    else:
+        p.gorjeta_status = "na_entrega"
+    db.commit()
+    saida = {"ok": True, "gorjeta": float(p.gorjeta),
+             "gorjeta_status": p.gorjeta_status}
+    if p.gorjeta_status == "aguardando_pix":
+        saida["pix_gorjeta"] = _pix_do_pedido(loja, p, p.gorjeta, "G")
+    return saida

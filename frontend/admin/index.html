@@ -117,6 +117,29 @@
       el("p", p.endereco),
       ...p.itens.map(i => el("p", i)),
       el("p", `R$ ${p.total.toFixed(2)} - ${p.pagamento}. ${p.observacao}`));
+    const nomesPagamento = {
+      pix_online: "Pix pelo site", pix_entrega: "Pix na entrega",
+      dinheiro: "Dinheiro", debito_entrega: "Débito na entrega",
+      credito_entrega: "Crédito na entrega" };
+    bloco.append(el("p", "Pagamento: " +
+      (nomesPagamento[p.pagamento] || p.pagamento) +
+      (p.pagamento_status === "confirmado" ? " ✅ confirmado" :
+       p.pagamento_status === "cliente_diz_pago" ? " ⏳ cliente diz que pagou" :
+       p.pagamento_status === "aguardando_pix" ? " ⏳ aguardando Pix" : "")));
+    if (p.gorjeta > 0)
+      bloco.append(el("p", `💛 Gorjeta do motoboy: R$ ${p.gorjeta.toFixed(2)}` +
+        (p.gorjeta_status === "confirmado" ? " ✅" :
+         p.gorjeta_status === "na_entrega" ? " (pagar na entrega)" :
+         p.gorjeta_status === "cliente_diz_pago" ? " ⏳ cliente diz que pagou" :
+         " ⏳ aguardando Pix")));
+    if (["aguardando_pix", "cliente_diz_pago"].includes(p.pagamento_status) ||
+        ["aguardando_pix", "cliente_diz_pago"].includes(p.gorjeta_status))
+      bloco.append(el("button", "✅ Confirmar recebimento do Pix", async () => {
+        if (!confirm("Confira no banco da loja: o Pix caiu?")) return;
+        await api(`/painel/pedidos/${p.id}/confirmar-pagamento`,
+                  { method: "PUT" });
+        carregar();
+      }));
 
     if (!["entregue", "cancelado"].includes(p.status)) {
       const escolha = el("select", "");

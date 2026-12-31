@@ -16,6 +16,9 @@
 <h1 id="titulo">Seu pedido</h1>
 <h2 id="situacao">Carregando...</h2>
 <p id="pontos"></p>
+<div id="pagamento"></div>
+<div id="motoboy"></div>
+<div id="gorjetaBox"></div>
 <h2>Conversa com a loja</h2>
 <div id="conversa"></div>
 <form id="formMensagem" hidden>
@@ -37,10 +40,109 @@
     cancelado: "Pedido cancelado"
   };
 
+  function blocoPix(pix, rotulo) {
+    const caixa = document.createElement("section");
+    const h = document.createElement("h3");
+    h.textContent = `${rotulo}: ${dinheiro(pix.valor)}`;
+    caixa.append(h);
+    if (pix.qr_svg) {
+      const qr = document.createElement("div");
+      qr.innerHTML = pix.qr_svg;
+      caixa.append(qr);
+    }
+    const area = document.createElement("textarea");
+    area.readOnly = true; area.rows = 3; area.style.width = "100%";
+    area.value = pix.copia_e_cola;
+    const copiar = document.createElement("button");
+    copiar.textContent = "Copiar código Pix";
+    copiar.onclick = () => {
+      navigator.clipboard.writeText(pix.copia_e_cola);
+      copiar.textContent = "Copiado!";
+    };
+    caixa.append(area, copiar);
+    return caixa;
+  }
+
   async function carregar() {
     const p = await api("/pedidos/acompanhar/" + token);
     titulo.textContent = "Pedido " + p.codigo;
     situacao.textContent = textos[p.status];
+
+    // Pagamento Pix aguardando / gorjeta
+    pagamento.replaceChildren();
+    if (p.pagamento_status === "confirmado")
+      pagamento.append(el("p", "✅ Pagamento confirmado pela loja"));
+    if (p.pix) pagamento.append(blocoPix(p.pix, "Pague com Pix"));
+    if (p.pix_gorjeta)
+      pagamento.append(blocoPix(p.pix_gorjeta, "Pix da gorjeta do motoboy"));
+    if (p.pix || p.pix_gorjeta) {
+      const ja = document.createElement("button");
+      ja.textContent = p.pagamento_status === "cliente_diz_pago" ||
+        p.gorjeta_status === "cliente_diz_pago"
+        ? "Aguardando a loja confirmar o Pix..." : "Já paguei";
+      ja.onclick = async () => {
+        await api("/pedidos/acompanhar/" + token + "/ja-paguei",
+                  { method: "POST" });
+        carregar();
+      };
+      pagamento.append(ja);
+    }
+
+    // Motoboy: nome e foto; telefone só durante a entrega
+    motoboy.replaceChildren();
+    if (p.motoboy) {
+      const caixa = document.createElement("section");
+      caixa.append(el("h3", "Seu motoboy: " + p.motoboy.nome));
+      if (p.motoboy.foto_url) {
+        const img = document.createElement("img");
+        img.src = p.motoboy.foto_url; img.alt = p.motoboy.nome;
+        img.style.cssText = "width:96px;height:96px;object-fit:cover;border-radius:50%";
+        caixa.append(img);
+      }
+      if (p.motoboy.telefone) {
+        const a = document.createElement("a");
+        a.href = "https://wa.me/55" + p.motoboy.telefone;
+        a.textContent = "Falar com o motoboy no WhatsApp";
+        a.style.display = "block"; a.style.padding = "8px 0";
+        caixa.append(a);
+      }
+      motoboy.append(caixa);
+    }
+
+    // Gorjeta
+    gorjetaBox.replaceChildren();
+    if (p.gorjeta > 0)
+      gorjetaBox.append(el("p",
+        `💛 Gorjeta do motoboy: ${dinheiro(p.gorjeta)}` +
+        (p.gorjeta_status === "na_entrega" ? " (pagar na entrega)" :
+         p.gorjeta_status === "confirmado" ? " (confirmada)" : "")));
+    if (!["cancelado"].includes(p.status)) {
+      const caixa = document.createElement("section");
+      caixa.append(el("h3", "Dar gorjeta ao motoboy"));
+      for (const valor of [2, 5, 10]) {
+        const b = document.createElement("button");
+        b.textContent = dinheiro(valor);
+        b.onclick = async () => {
+          await api("/pedidos/acompanhar/" + token + "/gorjeta",
+                    json("POST", { valor }));
+          carregar();
+        };
+        caixa.append(b);
+      }
+      const outro = document.createElement("input");
+      outro.type = "number"; outro.min = "0.5"; outro.step = "0.5";
+      outro.placeholder = "Outro valor (R$)";
+      const dar = document.createElement("button");
+      dar.textContent = "Dar gorjeta";
+      dar.onclick = async () => {
+        if (!Number(outro.value)) return;
+        await api("/pedidos/acompanhar/" + token + "/gorjeta",
+                  json("POST", { valor: Number(outro.value) }));
+        carregar();
+      };
+      caixa.append(outro, dar);
+      gorjetaBox.append(caixa);
+    }
 
     const f = await api("/fidelidade/pedido/" + token);
     pontos.textContent = !f.ligada ? "" : f.disponiveis

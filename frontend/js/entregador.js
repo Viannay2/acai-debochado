@@ -67,6 +67,11 @@ async function carregar() {
       el("p", p.endereco),
       ...p.itens.map(i => el("p", i)),
       el("p", `R$ ${p.total.toFixed(2)} - ${p.pagamento}. ${p.observacao}`),
+      ...(p.gorjeta > 0 ? [el("p",
+        `💛 Gorjeta p/ você: R$ ${p.gorjeta.toFixed(2)}` +
+        (p.gorjeta_status === "na_entrega" ? " (receber na entrega)" :
+         p.gorjeta_status === "confirmado" ? " (Pix confirmado)" :
+         " (Pix aguardando confirmação da loja)"))] : []),
       link("Abrir no Waze", `https://waze.com/ul?q=${destino}&navigate=yes`),
       link("Abrir no Google Maps",
            `https://www.google.com/maps/dir/?api=1&destination=${destino}`),
@@ -77,3 +82,36 @@ async function carregar() {
 
 carregar();
 setInterval(carregar, 15000);
+// Meu cadastro: foto e telefone que o cliente vê na entrega
+async function carregarPerfil() {
+  const caixa = document.getElementById("perfil");
+  if (!caixa) return;
+  const eu = await api("/entregadores/meu-perfil");
+  caixa.replaceChildren(el("h2", "Meu cadastro (o cliente vê na entrega)"));
+  if (eu.foto_url) {
+    const img = document.createElement("img");
+    img.src = eu.foto_url; img.alt = eu.nome;
+    img.style.cssText = "width:96px;height:96px;object-fit:cover;border-radius:50%";
+    caixa.append(img);
+  }
+  const tel = document.createElement("input");
+  tel.placeholder = "Meu telefone com DDD (só números)";
+  tel.value = eu.telefone || ""; tel.inputMode = "numeric";
+  const salvarTel = el("button", "Salvar telefone");
+  salvarTel.onclick = async () => {
+    await api("/entregadores/meu-perfil",
+              json("PUT", { telefone: tel.value.trim() }));
+    alert("Telefone salvo!");
+  };
+  const foto = document.createElement("input");
+  foto.type = "file"; foto.accept = "image/jpeg,image/png,image/webp";
+  const enviarFoto = el("button", eu.foto_url ? "Trocar minha foto" : "Enviar minha foto");
+  enviarFoto.onclick = async () => {
+    if (!foto.files[0]) { alert("Escolha a foto primeiro"); return; }
+    const dados = new FormData(); dados.append("foto", foto.files[0]);
+    await api("/entregadores/meu-perfil/foto", { method: "PUT", body: dados });
+    carregarPerfil();
+  };
+  caixa.append(tel, salvarTel, foto, enviarFoto);
+}
+carregarPerfil();

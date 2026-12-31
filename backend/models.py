@@ -18,12 +18,41 @@ class Configuracao(Base):  # dados da loja
     logo_url = Column(String(300))
     cor_principal = Column(String(7), default="#6A0DAD")
     whatsapp = Column(String(20))
-    horario = Column(String(200))
+    horario = Column(String(200))  # texto livre; grade fica em /horarios
+    # Cadastro da empresa (nome_loja = nome fantasia, whatsapp já existe)
+    razao_social = Column(String(150))
+    cnpj = Column(String(18))
+    mostrar_cnpj = Column(Boolean, default=False)
+    endereco_rua = Column(String(150))
+    endereco_numero = Column(String(20))
+    endereco_bairro = Column(String(80))
+    endereco_cidade = Column(String(80))
+    endereco_uf = Column(String(2))
+    endereco_cep = Column(String(9))
+    telefone_loja = Column(String(20))
+    email_loja = Column(String(120))
     aberta = Column(Boolean, default=False)
     # Montar açaí: quantos acompanhamentos vão grátis (-1 = ilimitado)
     # e quanto custa cada item extra além do limite.
     itens_gratis = Column(Integer, default=5)
     preco_extra = Column(Numeric(10, 2), default=2)
+    # Pagamentos aceitos (loja liga/desliga nas Configurações)
+    aceita_dinheiro = Column(Boolean, default=True)
+    aceita_pix = Column(Boolean, default=True)
+    aceita_debito_entrega = Column(Boolean, default=True)
+    aceita_credito_entrega = Column(Boolean, default=True)
+    # Pix gerado na hora (BR Code com o valor do pedido)
+    pix_chave = Column(String(100))
+    pix_nome = Column(String(100))
+    pix_cidade = Column(String(60))
+    # Gateway futuro (cartão online / Pix automático). O segredo fica só
+    # no servidor: nunca vai p/ frontend nem rota pública/admin.
+    gateway_provedor = Column(String(40))
+    gateway_public_key = Column(String(200))
+    gateway_secret = Column(String(300))
+    aceita_debito_online = Column(Boolean, default=False)
+    aceita_credito_online = Column(Boolean, default=False)
+    aceita_pix_automatico = Column(Boolean, default=False)
 
 class Usuario(Base):  # dono, atendente e entregadores
     __tablename__ = "usuarios"
@@ -33,6 +62,8 @@ class Usuario(Base):  # dono, atendente e entregadores
     senha_hash = Column(String(200), nullable=False)
     papel = Column(String(20), nullable=False)  # admin, atendente ou entregador
     ativo = Column(Boolean, default=True)
+    foto_url = Column(String(300))     # foto do motoboy p/ o cliente
+    telefone = Column(String(20))      # só aparece p/ cliente em entrega
     latitude = Column(Float)
     longitude = Column(Float)
     localizado_em = Column(DateTime(timezone=True))
@@ -93,6 +124,11 @@ class Pedido(Base):
     observacao = Column(String(300))
     status = Column(String(20), default="recebido")
     favorito = Column(Boolean, default=False)
+    gorjeta = Column(Numeric(10, 2), default=0)  # gorjeta do motoboy
+    # na_entrega | aguardando_pix | cliente_diz_pago | confirmado
+    pagamento_status = Column(String(30), default="na_entrega")
+    # sem | na_entrega | aguardando_pix | cliente_diz_pago | confirmado
+    gorjeta_status = Column(String(30), default="sem")
     criado_em = Column(DateTime(timezone=True), default=agora)
     entregue_em = Column(DateTime(timezone=True))
 

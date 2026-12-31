@@ -24,14 +24,53 @@
 <a href="index.html">← Pedidos</a>
 <h1>Minha loja</h1>
 <form id="formLoja">
-  <input name="nome_loja" placeholder="Nome da loja" required>
+  <h3>Cadastro da empresa</h3>
+  <input name="nome_loja" placeholder="Nome fantasia (nome da loja)" required>
+  <input name="razao_social" placeholder="Razão social">
+  <input name="cnpj" placeholder="CNPJ (só se tiver; pode deixar vazio)">
+  <label><input name="mostrar_cnpj" type="checkbox" style="display:inline;width:auto"> Mostrar CNPJ para o cliente</label>
+  <input name="endereco_rua" placeholder="Rua / avenida">
+  <input name="endereco_numero" placeholder="Número">
+  <input name="endereco_bairro" placeholder="Bairro">
+  <input name="endereco_cidade" placeholder="Cidade">
+  <input name="endereco_uf" maxlength="2" placeholder="UF (ex.: SP)">
+  <input name="endereco_cep" placeholder="CEP">
+  <input name="telefone_loja" inputmode="numeric" placeholder="Telefone da loja com DDD (só números)">
   <input name="whatsapp" placeholder="WhatsApp com DDD (só números)" required>
+  <input name="email_loja" type="email" placeholder="E-mail da loja">
+  <input name="horario" placeholder="Horário de funcionamento (ex.: Seg a Sáb, 14h às 23h)">
+  <p style="font-size:13px">A grade detalhada de dias/horas continua em
+  <a href="horarios.html">Horários</a>. Os dados preenchidos aparecem para o
+  cliente em "Sobre a loja" (página inicial e cardápio).</p>
   <label><input name="aberta" type="checkbox" style="display:inline;width:auto"> Loja aberta</label>
   <h3>Montar açaí</h3>
   <label>Itens grátis por açaí (-1 = quantos quiser)
     <input name="itens_gratis" type="number" min="-1" max="100" step="1"></label>
   <label>Preço de cada item extra (R$)
     <input name="preco_extra" type="number" min="0" step="0.01"></label>
+  <h3>Pagamentos aceitos</h3>
+  <label><input name="aceita_pix" type="checkbox" style="display:inline;width:auto"> Pix</label>
+  <label><input name="aceita_dinheiro" type="checkbox" style="display:inline;width:auto"> Dinheiro na entrega</label>
+  <label><input name="aceita_debito_entrega" type="checkbox" style="display:inline;width:auto"> Cartão de débito na entrega</label>
+  <label><input name="aceita_credito_entrega" type="checkbox" style="display:inline;width:auto"> Cartão de crédito na entrega</label>
+  <h4>Pix gerado na hora (com o valor do pedido)</h4>
+  <p style="font-size:13px">Preencha a chave Pix da loja para o cliente pagar
+  pelo site com QR Code/copia-e-cola. A loja confirma o recebimento no painel.</p>
+  <input name="pix_chave" placeholder="Chave Pix da loja (CPF, CNPJ, e-mail, telefone ou aleatória)">
+  <input name="pix_nome" placeholder="Nome do recebedor (como aparece no banco)">
+  <input name="pix_cidade" placeholder="Cidade da loja">
+  <h4>Pagamento online com cartão / Pix automático (em breve)</h4>
+  <p style="font-size:13px">Estrutura pronta para conectar uma empresa de
+  pagamento (ex.: Mercado Pago). Sem conta conectada, o cliente
+  <strong>não</strong> vê cobrança online — só as formas acima.</p>
+  <input name="gateway_provedor" placeholder="Provedor (ex.: Mercado Pago)">
+  <input name="gateway_public_key" placeholder="Chave pública do provedor">
+  <input name="gateway_secret" type="password" autocomplete="off"
+         placeholder="Chave secreta (fica só no servidor; vazio = manter)">
+  <p id="gatewayStatus" style="font-size:13px"></p>
+  <label><input name="aceita_debito_online" type="checkbox" style="display:inline;width:auto"> Débito online (quando conectar)</label>
+  <label><input name="aceita_credito_online" type="checkbox" style="display:inline;width:auto"> Crédito online (quando conectar)</label>
+  <label><input name="aceita_pix_automatico" type="checkbox" style="display:inline;width:auto"> Pix com confirmação automática (quando conectar)</label>
   <button>Salvar</button>
 </form>
 <h2>Bairros</h2>
@@ -52,6 +91,7 @@ sem acesso a configurações nem ao cardápio.</p>
   <input name="nome" placeholder="Nome" required>
   <input name="login" placeholder="Login" required>
   <input name="senha" type="password" minlength="6" placeholder="Senha" required>
+  <input name="telefone" inputmode="numeric" placeholder="Telefone do motoboy com DDD (só números, opcional)">
   <button>Criar login</button>
 </form>
 <div id="listaEquipe"></div>
@@ -86,23 +126,64 @@ sem acesso a configurações nem ao cardápio.</p>
   async function mostrarEquipe() {
     const equipe = await api("/entregadores/usuarios");
     listaEquipe.replaceChildren(...equipe.map(u => {
+      const bloco = document.createElement("section");
+      const titulo = document.createElement("p");
+      titulo.textContent = `${u.nome} (${u.papel === "atendente" ? "atendente" : "motoboy"}, login ${u.login})` +
+        (u.telefone ? ` · tel. ${u.telefone}` : " · sem telefone");
+      bloco.append(titulo);
+      if (u.foto_url) {
+        const img = document.createElement("img");
+        img.src = u.foto_url; img.alt = u.nome;
+        img.style.cssText = "width:72px;height:72px;object-fit:cover;border-radius:50%";
+        bloco.append(img);
+      }
+      const tel = document.createElement("input");
+      tel.placeholder = "Telefone com DDD (só números)";
+      tel.value = u.telefone || ""; tel.inputMode = "numeric";
+      const salvarTel = document.createElement("button");
+      salvarTel.textContent = "Salvar telefone";
+      salvarTel.onclick = async () => {
+        await api("/entregadores/usuarios/" + u.id + "/perfil",
+                  json("PUT", { telefone: tel.value.trim() }));
+        mostrarEquipe();
+      };
+      const foto = document.createElement("input");
+      foto.type = "file"; foto.accept = "image/jpeg,image/png,image/webp";
+      const enviarFoto = document.createElement("button");
+      enviarFoto.textContent = u.foto_url ? "Trocar foto" : "Enviar foto";
+      enviarFoto.onclick = async () => {
+        if (!foto.files[0]) { alert("Escolha a foto primeiro"); return; }
+        const dados = new FormData(); dados.append("foto", foto.files[0]);
+        await api("/entregadores/usuarios/" + u.id + "/foto",
+                  { method: "PUT", body: dados });
+        mostrarEquipe();
+      };
       const b = document.createElement("button");
-      b.textContent = `${u.nome} (${u.papel === "atendente" ? "atendente" : "motoboy"}, login ${u.login}) ✕`;
+      b.textContent = "Desativar acesso ✕";
       b.onclick = async () => {
         if (!confirm("Desativar o acesso de " + u.nome + "?")) return;
         await api("/entregadores/usuarios/" + u.id, { method: "DELETE" });
         mostrarEquipe();
       };
-      return b;
+      bloco.append(tel, salvarTel, foto, enviarFoto, b);
+      return bloco;
     }));
   }
   formEquipe.onsubmit = async (e) => {
     e.preventDefault();
-    await api("/entregadores/usuarios",
-              json("POST", Object.fromEntries(new FormData(formEquipe))));
+    const dados = Object.fromEntries(new FormData(formEquipe));
+    const telefone = (dados.telefone || "").trim();
+    delete dados.telefone;
+    await api("/entregadores/usuarios", json("POST", dados));
+    if (telefone) {
+      const equipe = await api("/entregadores/usuarios");
+      const novo = equipe.find(u => u.login === dados.login);
+      if (novo) await api("/entregadores/usuarios/" + novo.id + "/perfil",
+                          json("PUT", { telefone }));
+    }
     formEquipe.reset();
     mostrarEquipe();
-    alert("Login criado!");
+    alert("Login criado! Agora envie a foto dele na lista abaixo.");
   };
   mostrarEquipe();
 
@@ -113,12 +194,33 @@ sem acesso a configurações nem ao cardápio.</p>
     formLoja.elements.aberta.checked = loja.aberta;
     formLoja.elements.itens_gratis.value = loja.itens_gratis ?? 5;
     formLoja.elements.preco_extra.value = loja.preco_extra ?? 2;
+    for (const campo of ["aceita_pix", "aceita_dinheiro",
+        "aceita_debito_entrega", "aceita_credito_entrega",
+        "aceita_debito_online", "aceita_credito_online",
+        "aceita_pix_automatico"])
+      formLoja.elements[campo].checked = loja[campo] ?? (campo.includes("entrega") || campo === "aceita_pix" || campo === "aceita_dinheiro");
+    formLoja.elements.mostrar_cnpj.checked = !!loja.mostrar_cnpj;
+    for (const campo of ["pix_chave", "pix_nome", "pix_cidade",
+        "gateway_provedor", "gateway_public_key", "razao_social", "cnpj",
+        "endereco_rua", "endereco_numero", "endereco_bairro",
+        "endereco_cidade", "endereco_uf", "endereco_cep",
+        "telefone_loja", "email_loja", "horario"])
+      formLoja.elements[campo].value = loja[campo] || "";
+    gatewayStatus.textContent = loja.gateway_configurado
+      ? "Chave secreta já salva no servidor (não é mostrada aqui)."
+      : "Nenhuma conta de pagamento conectada ainda.";
   });
 
   formLoja.onsubmit = async (e) => {
     e.preventDefault();
     const dados = Object.fromEntries(new FormData(formLoja));
     dados.aberta = formLoja.elements.aberta.checked;
+    for (const campo of ["aceita_pix", "aceita_dinheiro",
+        "aceita_debito_entrega", "aceita_credito_entrega",
+        "aceita_debito_online", "aceita_credito_online",
+        "aceita_pix_automatico"])
+      dados[campo] = formLoja.elements[campo].checked;
+    dados.mostrar_cnpj = formLoja.elements.mostrar_cnpj.checked;
     dados.itens_gratis = Number(dados.itens_gratis);
     dados.preco_extra = Number(dados.preco_extra);
     await api("/loja", json("PUT", dados));

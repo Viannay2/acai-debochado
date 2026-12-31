@@ -24,11 +24,7 @@
   <select id="enderecosSalvos" hidden></select>
   <input name="endereco" placeholder="Rua, número, complemento" required>
   <select name="bairro_id" id="bairros" required></select>
-  <select name="forma_pagamento">
-    <option value="pix">Pix na entrega</option>
-    <option value="dinheiro">Dinheiro</option>
-    <option value="cartao">Cartão na entrega</option>
-  </select>
+  <select name="forma_pagamento" id="formaPagamento"></select>
   <input name="observacao" id="observacao" maxlength="300" placeholder="Observação (ex.: troco para 50)">
   <p style="font-size:13px">Privacidade: usamos seu nome, telefone e endereço para preparar, entregar e acompanhar seu pedido (e a fidelidade, quando ativa). Para consultar, corrigir ou apagar seus dados, fale com a loja.</p>
   <button id="enviar" disabled>Confirmar pedido</button>
@@ -48,6 +44,18 @@
 
   async function preparar() {
     const loja = await api("/loja/publica");
+    const pg = loja.pagamentos || {};
+    const opcoes = [
+      ["pix_online", "Pix agora (QR Code com o valor)", pg.pix_online],
+      ["pix_entrega", "Pix na entrega", pg.pix],
+      ["dinheiro", "Dinheiro", pg.dinheiro],
+      ["debito_entrega", "Cartão de débito na entrega", pg.debito_entrega],
+      ["credito_entrega", "Cartão de crédito na entrega", pg.credito_entrega],
+    ].filter(o => o[2]);
+    formaPagamento.replaceChildren(
+      ...opcoes.map(o => new Option(o[1], o[0])));
+    if (!opcoes.length)
+      formaPagamento.add(new Option("Loja sem forma de pagamento ativa", ""));
     const recursos = await api("/recursos");
     mostrarZap = recursos.whatsapp;
     if (loja.aberta) quando.add(new Option("Entregar agora", ""));
@@ -119,8 +127,16 @@
         e endereços em qualquer celular:</p>
         <div class="codigo-acesso">${r.codigo_acesso}</div>
         <p>Se perder, peça um novo para a loja no WhatsApp.</p>` : "";
+      const pix = r.pix ? `
+        <h3>Pague com Pix: ${dinheiro(r.pix.valor)}</h3>
+        <div>${r.pix.qr_svg || ""}</div>
+        <p>Copia e cola:</p>
+        <textarea readonly rows="3" style="width:100%">${r.pix.copia_e_cola}</textarea>
+        <button type="button" onclick="navigator.clipboard.writeText('${r.pix.copia_e_cola}');this.textContent='Copiado!'">Copiar código Pix</button>
+        <p>Depois de pagar, toque em <strong>Já paguei</strong> na página
+        de acompanhamento. A loja confirma o recebimento.</p>` : "";
       form.innerHTML = `<h2>Pedido ${r.codigo} enviado!</h2>
-        <p>Total: ${dinheiro(r.total)}</p>${codigo}
+        <p>Total: ${dinheiro(r.total)}</p>${pix}${codigo}
         <p><a href="acompanhamento.html?t=${r.token}">Acompanhar pedido</a></p>
         <p><a href="conta.html">Meus pedidos</a></p>${zap}`;
     } catch {

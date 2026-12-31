@@ -21,6 +21,9 @@ def minhas(u=Depends(usuario_atual), db=Depends(get_db)):
             "telefone": c.telefone, "endereco": f"{p.endereco}, {p.bairro}",
             "pagamento": p.forma_pagamento, "observacao": p.observacao,
             "total": float(total),
+            "gorjeta": float(p.gorjeta or 0),
+            "gorjeta_status": p.gorjeta_status or "sem",
+            "pagamento_status": p.pagamento_status,
             "cliente_id": p.cliente_id,
             "itens": [f"{i.quantidade}x {i.nome_produto}" +
                       (f" — {i.detalhes}" if i.detalhes else "") for i in itens]})
