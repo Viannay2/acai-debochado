@@ -7,9 +7,43 @@ import models
 import auth
 from database import engine, SessionLocal
 from routes import (categorias, produtos, configuracoes, pedidos, entregadores,
-                    entregas, localizacao, recursos, horarios, fidelidade)
+                    entregas, localizacao, recursos, horarios, fidelidade, clientes)
 
 models.Base.metadata.create_all(bind=engine)
+
+# Colunas novas em tabelas antigas (create_all nao altera tabela existente)
+COLUNAS_NOVAS = [
+    ("configuracoes", "itens_gratis", "INTEGER DEFAULT 5"),
+    ("configuracoes", "preco_extra", "NUMERIC(10,2) DEFAULT 2"),
+    ("produtos", "tipo", "VARCHAR(20) DEFAULT 'simples'"),
+    ("produtos", "itens_gratis", "INTEGER"),
+    ("produtos", "preco_extra", "NUMERIC(10,2)"),
+    ("complementos", "grupo", "VARCHAR(20) DEFAULT 'acompanhamento'"),
+    ("clientes", "codigo_hash", "VARCHAR(200)"),
+    ("pedidos", "favorito", "BOOLEAN DEFAULT FALSE"),
+    ("itens_pedido", "produto_id", "INTEGER"),
+    ("itens_pedido", "complementos_ids", "VARCHAR(300)"),
+    ("itens_pedido", "excluidos_ids", "VARCHAR(300)"),
+    ("itens_pedido", "detalhes", "VARCHAR(600)"),
+]
+
+def migrar_colunas():
+    with engine.begin() as con:
+        for tabela, coluna, tipo in COLUNAS_NOVAS:
+            if engine.dialect.name == "postgresql":
+                con.exec_driver_sql(
+                    f'ALTER TABLE "{tabela}" ADD COLUMN IF NOT EXISTS "{coluna}" {tipo}')
+            else:
+                existentes = [r[1] for r in con.exec_driver_sql(
+                    f'PRAGMA table_info("{tabela}")')]
+                if existentes and coluna not in existentes:
+                    con.exec_driver_sql(
+                        f'ALTER TABLE "{tabela}" ADD COLUMN "{coluna}" {tipo}')
+        if engine.dialect.name == "postgresql":
+            con.exec_driver_sql(
+                'ALTER TABLE "itens_pedido" ALTER COLUMN "complementos" TYPE VARCHAR(600)')
+
+migrar_colunas()
 
 def preparar_banco():
     # No Supabase, bloqueia o acesso às tabelas pela API pública
@@ -36,7 +70,8 @@ preparar_banco()
 app = FastAPI(title="Açaí Delivery")
 
 # rota: (máximo de envios, período em segundos)
-LIMITES = {"/login": (5, 300), "/pedidos": (5, 600), "/placar": (10, 600)}
+LIMITES = {"/login": (5, 300), "/pedidos": (5, 600), "/placar": (10, 600),
+           "/cliente/acesso": (5, 300)}
 envios = {}
 
 @app.middleware("http")
@@ -57,7 +92,7 @@ os.makedirs("fotos", exist_ok=True)
 app.mount("/fotos", StaticFiles(directory="fotos"), name="fotos")
 
 for m in (auth, categorias, produtos, configuracoes, pedidos, entregadores,
-          entregas, localizacao, recursos, horarios, fidelidade):
+          entregas, localizacao, recursos, horarios, fidelidade, clientes):
     app.include_router(m.router)
 
 app.mount("/app", StaticFiles(directory="../frontend", html=True), name="app")

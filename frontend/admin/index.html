@@ -26,7 +26,8 @@
 <a href="configuracoes.html">Configurações</a> |
 <a href="recursos.html">Recursos</a> |
 <a href="horarios.html">Horários</a> |
-<a href="fidelidade.html">Fidelidade</a></span>
+<a href="fidelidade.html">Fidelidade</a> |</span>
+<a href="#" id="sair">Sair</a>
 <div id="lista"></div>
 <h2>Entregadores no mapa</h2>
 <div id="mapa"></div>
@@ -35,9 +36,24 @@
   const mensagens = {
     recebido: "recebemos o seu pedido",
     confirmado: "seu pedido foi confirmado",
+    montando: "estamos montando seu pedido",
+    pronto: "seu pedido está pronto e vai sair para entrega",
     em_entrega: "seu pedido saiu para entrega 🛵",
     entregue: "seu pedido foi entregue. Obrigado!",
     cancelado: "seu pedido foi cancelado"
+  };
+  const rotulos = {
+    recebido: "Recebido", confirmado: "Confirmado", montando: "Montando 🍧",
+    pronto: "Pronto p/ entrega", em_entrega: "Em entrega 🛵",
+    entregue: "Entregue", cancelado: "Cancelado"
+  };
+  // Atendente só acompanha pedidos: sem menu de edição/configuração
+  if (sessionStorage.getItem("papel") === "atendente") menuAdmin.remove();
+  sair.onclick = (e) => {
+    e.preventDefault();
+    sessionStorage.removeItem("token");
+    sessionStorage.removeItem("papel");
+    location.href = "login.html";
   };
 
   function el(tag, texto, acao) {
@@ -49,8 +65,43 @@
 
   async function mudar(id, status, entregador_id = null) {
     await api("/painel/pedidos/" + id, json("PUT", { status, entregador_id }));
-    if (sessionStorage.getItem("papel") === "atendente") menuAdmin.remove();
-  carregar();
+    carregar();
+  }
+
+  async function abrirConversa(p, bloco) {
+    const msgs = await api("/painel/conversas/" + p.cliente_id);
+    const caixa = el("div", "");
+    caixa.id = "conversa";
+    caixa.replaceChildren(...msgs.map(m => {
+      const b = el("div", "");
+      b.className = "balao" + (m.autor === "loja" ? " eu" : "");
+      const quem = el("small", m.autor === "cliente" ? p.cliente
+                      : m.autor === "motoboy" ? "Motoboy" : "Loja");
+      b.append(quem, m.texto);
+      return b;
+    }));
+    const campo = el("input", "");
+    campo.placeholder = "Responder para " + p.cliente + "...";
+    campo.maxLength = 500;
+    const enviar = el("button", "Enviar resposta");
+    enviar.onclick = async () => {
+      if (!campo.value.trim()) return;
+      await api("/painel/conversas/" + p.cliente_id,
+                json("POST", { texto: campo.value.trim() }));
+      carregar();
+    };
+    bloco.append(caixa, campo, enviar);
+  }
+
+  async function novoCodigo(p) {
+    if (!confirm("Gerar código novo para " + p.cliente +
+                 "? O código antigo para de valer.")) return;
+    const r = await api(`/painel/clientes/${p.cliente_id}/novo-codigo`,
+                        { method: "POST" });
+    const texto = encodeURIComponent(
+      `Olá, ${r.nome}! Seu novo código de acesso do Açaí Debochado é ${r.codigo}. ` +
+      "Use com seu telefone para ver seus pedidos e endereços.");
+    window.open(`https://wa.me/55${r.telefone}?text=${texto}`, "_blank");
   }
 
   function avisar(p) {
@@ -61,7 +112,7 @@
   function cartao(p, entregadores, recursos) {
     const bloco = el("section", "");
     bloco.append(
-      el("h3", `#${p.codigo} - ${p.status}`),
+      el("h3", `#${p.codigo} - ${rotulos[p.status] || p.status}`),
       el("p", `${p.cliente} (${p.telefone})`),
       el("p", p.endereco),
       ...p.itens.map(i => el("p", i)),
@@ -75,12 +126,24 @@
       escolha.onchange = () => {
         if (escolha.value) mudar(p.id, "em_entrega", Number(escolha.value));
       };
+      const proximo = {
+        recebido: ["✅ Confirmar pedido", "confirmado"],
+        confirmado: ["🍧 Começar a montar", "montando"],
+        montando: ["🛵 Pronto — liberar p/ entrega", "pronto"]
+      }[p.status];
       bloco.append(
-        ...(p.status === "recebido" ? [el("button", "Confirmar", () => mudar(p.id, "confirmado"))] : []),
+        ...(proximo ? [el("button", proximo[0], () => mudar(p.id, proximo[1]))] : []),
+        ...(p.status === "pronto" ? [el("p", "Escolha o motoboy para sair:")] : []),
         escolha,
         el("button", "Cancelar", () => confirm("Cancelar pedido?") && mudar(p.id, "cancelado")));
     }
     if (recursos.aviso) bloco.append(el("button", "📲 Avisar cliente", () => avisar(p)));
+    const conversaBtn = el("button",
+      "💬 Conversa" + (p.mensagens_nao_lidas
+        ? ` (${p.mensagens_nao_lidas} nova(s))` : ""));
+    conversaBtn.onclick = () => abrirConversa(p, bloco);
+    bloco.append(conversaBtn,
+      el("button", "🔑 Novo código p/ cliente", () => novoCodigo(p)));
     return bloco;
   }
 

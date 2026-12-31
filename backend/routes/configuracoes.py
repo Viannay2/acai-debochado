@@ -12,6 +12,8 @@ class Loja(BaseModel):
     nome_loja: str = Field(min_length=2, max_length=100)
     whatsapp: str = Field(pattern=r"^\d{10,11}$")
     aberta: bool
+    itens_gratis: int = Field(5, ge=-1, le=100)  # -1 = ilimitado
+    preco_extra: Decimal = Field(2, ge=0)
 
 class NovoBairro(BaseModel):
     nome: str = Field(min_length=1, max_length=80)
@@ -40,8 +42,12 @@ def salvar_loja(dados: Loja, db=Depends(get_db)):
 def publica(db=Depends(get_db)):
     loja = db.query(Configuracao).first()
     if not loja:
-        return {"nome": "Minha Loja", "logo": None, "aberta": False}
-    return {"nome": loja.nome_loja, "logo": loja.logo_url, "aberta": loja.aberta}
+        return {"nome": "Minha Loja", "logo": None, "aberta": False,
+                "whatsapp": None, "itens_gratis": 5, "preco_extra": 2.0}
+    return {"nome": loja.nome_loja, "logo": loja.logo_url,
+            "aberta": loja.aberta, "whatsapp": loja.whatsapp,
+            "itens_gratis": loja.itens_gratis if loja.itens_gratis is not None else 5,
+            "preco_extra": float(loja.preco_extra) if loja.preco_extra is not None else 2.0}
 
 @router.put("/loja/logo", dependencies=admin)
 def enviar_logo(foto: UploadFile = File(...), db=Depends(get_db)):

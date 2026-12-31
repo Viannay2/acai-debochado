@@ -20,14 +20,18 @@ class Configuracao(Base):  # dados da loja
     whatsapp = Column(String(20))
     horario = Column(String(200))
     aberta = Column(Boolean, default=False)
+    # Montar açaí: quantos acompanhamentos vão grátis (-1 = ilimitado)
+    # e quanto custa cada item extra além do limite.
+    itens_gratis = Column(Integer, default=5)
+    preco_extra = Column(Numeric(10, 2), default=2)
 
-class Usuario(Base):  # dono e entregadores
+class Usuario(Base):  # dono, atendente e entregadores
     __tablename__ = "usuarios"
     id = chave()
     nome = Column(String(100), nullable=False)
     login = Column(String(50), unique=True, nullable=False)
     senha_hash = Column(String(200), nullable=False)
-    papel = Column(String(20), nullable=False)  # admin ou entregador
+    papel = Column(String(20), nullable=False)  # admin, atendente ou entregador
     ativo = Column(Boolean, default=True)
     latitude = Column(Float)
     longitude = Column(Float)
@@ -47,6 +51,10 @@ class Produto(Base):
     foto_url = Column(String(300))
     preco = dinheiro()
     ativo = Column(Boolean, default=True)
+    tipo = Column(String(20), default="simples")  # simples, acai ou hamburguer
+    # Só p/ açaí: vazio = usa a regra da loja; -1 = ilimitado neste tamanho
+    itens_gratis = Column(Integer)
+    preco_extra = Column(Numeric(10, 2))
 
 class Complemento(Base):
     __tablename__ = "complementos"
@@ -54,6 +62,8 @@ class Complemento(Base):
     produto_id = Column(ForeignKey("produtos.id"), nullable=False)
     nome = Column(String(60), nullable=False)
     preco = dinheiro(default=0)  # 0 = grátis
+    # acompanhamento | meio | cima | calda | ingrediente | extra
+    grupo = Column(String(20), default="acompanhamento")
 
 class Bairro(Base):
     __tablename__ = "bairros"
@@ -67,6 +77,7 @@ class Cliente(Base):
     nome = Column(String(100), nullable=False)
     telefone = Column(String(20), unique=True, nullable=False)
     observacao_fixa = Column(String(300))
+    codigo_hash = Column(String(200))  # código de acesso ao histórico
 
 class Pedido(Base):
     __tablename__ = "pedidos"
@@ -81,6 +92,7 @@ class Pedido(Base):
     forma_pagamento = Column(String(20), nullable=False)
     observacao = Column(String(300))
     status = Column(String(20), default="recebido")
+    favorito = Column(Boolean, default=False)
     criado_em = Column(DateTime(timezone=True), default=agora)
     entregue_em = Column(DateTime(timezone=True))
 
@@ -89,6 +101,30 @@ class ItemPedido(Base):
     id = chave()
     pedido_id = Column(ForeignKey("pedidos.id"), nullable=False)
     nome_produto = Column(String(100), nullable=False)
-    complementos = Column(String(300))
+    complementos = Column(String(600))
+    produto_id = Column(Integer)  # p/ repetir o pedido
+    complementos_ids = Column(String(300))
+    excluidos_ids = Column(String(300))
+    detalhes = Column(String(600))  # montagem: meio/cima/calda, sem/completo
     quantidade = Column(Integer, nullable=False)
     preco_unitario = dinheiro()
+
+
+class EnderecoCliente(Base):
+    __tablename__ = "enderecos_cliente"
+    id = chave()
+    cliente_id = Column(ForeignKey("clientes.id"), nullable=False)
+    rotulo = Column(String(40), default="Casa")
+    endereco = Column(String(250), nullable=False)
+    bairro_id = Column(Integer)
+    bairro = Column(String(80))
+
+class Mensagem(Base):  # conversa cliente <-> loja (e motoboy no pedido)
+    __tablename__ = "mensagens"
+    id = chave()
+    cliente_id = Column(ForeignKey("clientes.id"), nullable=False)
+    pedido_id = Column(Integer)
+    autor = Column(String(20), nullable=False)  # cliente, loja ou motoboy
+    texto = Column(String(500), nullable=False)
+    lida_loja = Column(Boolean, default=False)
+    criado_em = Column(DateTime(timezone=True), default=agora)

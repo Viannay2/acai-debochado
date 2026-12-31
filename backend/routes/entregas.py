@@ -2,14 +2,14 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from auth import get_db, somente_loja
-from models import Cliente, ItemPedido, Pedido, Usuario
+from models import Cliente, ItemPedido, Mensagem, Pedido, Usuario
 from routes.horarios import Agendamento
 
 router = APIRouter(prefix="/painel", dependencies=[Depends(somente_loja)])
 FECHADOS = ("entregue", "cancelado")
 
 class Mudanca(BaseModel):
-    status: Literal["confirmado", "cancelado", "em_entrega"]
+    status: Literal["confirmado", "montando", "pronto", "cancelado", "em_entrega"]
     entregador_id: int | None = None
 
 @router.get("/pedidos")
@@ -30,7 +30,11 @@ def listar(db=Depends(get_db)):
             "endereco": f"{p.endereco} - {p.bairro}",
             "pagamento": p.forma_pagamento, "observacao": p.observacao,
             "entregador_id": p.entregador_id, "total": float(total),
-            "itens": [f"{i.quantidade}x {i.nome_produto} {i.complementos}" for i in itens]})
+            "cliente_id": p.cliente_id,
+            "mensagens_nao_lidas": db.query(Mensagem).filter_by(
+                cliente_id=p.cliente_id, autor="cliente", lida_loja=False).count(),
+            "itens": [f"{i.quantidade}x {i.nome_produto}" +
+                      (f" — {i.detalhes}" if i.detalhes else "") for i in itens]})
     return saida
 
 @router.put("/pedidos/{id}")

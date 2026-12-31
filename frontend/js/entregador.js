@@ -35,7 +35,7 @@ function link(texto, url) {
   const a = el("a", texto);
   a.href = url;
   a.target = "_blank";
-  a.style.cssText = "display:block;color:#ffd000;padding:8px 0";
+  a.style.cssText = "display:block;padding:8px 0";
   return a;
 }
 
@@ -50,6 +50,17 @@ async function carregar() {
       await api(`/minhas-entregas/${p.id}/finalizar`, { method: "PUT" });
       carregar();
     };
+    const campo = el("input", "");
+    campo.placeholder = "Mensagem p/ cliente...";
+    campo.maxLength = 500;
+    const enviar = el("button", "Enviar mensagem");
+    enviar.onclick = async () => {
+      if (!campo.value.trim()) return;
+      await api(`/minhas-entregas/${p.id}/mensagens`,
+                json("POST", { texto: campo.value.trim() }));
+      campo.value = "";
+      alert("Mensagem enviada!");
+    };
     bloco.append(
       el("h3", "#" + p.codigo),
       el("p", `${p.cliente} (${p.telefone})`),
@@ -59,7 +70,7 @@ async function carregar() {
       link("Abrir no Waze", `https://waze.com/ul?q=${destino}&navigate=yes`),
       link("Abrir no Google Maps",
            `https://www.google.com/maps/dir/?api=1&destination=${destino}`),
-      botao);
+      campo, enviar, botao);
     return bloco;
   }));
 }

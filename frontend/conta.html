@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" type="image/png" sizes="32x32" href="img/icon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="img/icon-180.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#6d28d9">
+<title>Açaí Debochado - Meus pedidos</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<a href="cardapio.html">← Cardápio</a>
+<h1>Meus pedidos</h1>
+
+<div id="entrar">
+  <p>Entre com seu telefone e o código que você recebeu no primeiro pedido.
+  Pedir não precisa de código — ele só recupera seu histórico e endereços.</p>
+  <form id="formAcesso">
+    <input name="telefone" inputmode="numeric" placeholder="Telefone com DDD (só números)" required>
+    <input name="codigo" inputmode="numeric" placeholder="Código de acesso" required>
+    <button>Entrar</button>
+  </form>
+  <p><a id="esqueci" href="#" target="_blank">Esqueci meu código — pedir um novo no WhatsApp da loja</a></p>
+</div>
+
+<div id="conta" hidden>
+  <p id="saudacao"></p>
+  <button id="sair" class="secundario">Sair</button>
+  <h2>Histórico</h2>
+  <div id="historico"></div>
+  <h2>Meus endereços</h2>
+  <div id="enderecos"></div>
+  <form id="formEndereco">
+    <input name="rotulo" placeholder="Nome do endereço (Casa, Trabalho...)" maxlength="40">
+    <input name="endereco" placeholder="Rua, número, complemento" required>
+    <select name="bairro_id" id="bairrosEndereco" required></select>
+    <button class="secundario">Salvar endereço</button>
+  </form>
+  <h2>Conversa com a loja</h2>
+  <div id="conversa"></div>
+  <form id="formMensagem">
+    <input name="texto" maxlength="500" placeholder="Escreva para a loja..." required>
+    <button>Enviar mensagem</button>
+  </form>
+</div>
+
+<script src="js/api.js"></script>
+<script src="js/cliente.js"></script>
+<script>
+  const statusTexto = {
+    recebido: "Recebido", confirmado: "Confirmado", montando: "Montando 🍧",
+    pronto: "Pronto p/ entrega", em_entrega: "Saiu para entrega 🛵",
+    entregue: "Entregue", cancelado: "Cancelado"
+  };
+
+  api("/loja/publica").then(loja => {
+    if (loja.whatsapp) {
+      const texto = encodeURIComponent(
+        "Olá! Perdi meu código de acesso do site e quero um novo. Meu telefone é este aqui.");
+      esqueci.href = `https://wa.me/55${loja.whatsapp}?text=${texto}`;
+    }
+  });
+  api("/bairros").then(lista =>
+    lista.forEach(b => bairrosEndereco.add(new Option(b.nome, b.id))));
+
+  formAcesso.onsubmit = async (e) => {
+    e.preventDefault();
+    const dados = Object.fromEntries(new FormData(formAcesso));
+    const r = await capi("/cliente/acesso", json("POST", dados));
+    localStorage.setItem("cliente_token", r.token);
+    mostrarConta();
+  };
+  sair.onclick = () => {
+    localStorage.removeItem("cliente_token");
+    location.reload();
+  };
+
+  async function carregarConversa() {
+    const msgs = await capi("/cliente/mensagens");
+    conversa.replaceChildren(...msgs.map(m => {
+      const b = el("div", "", "balao" + (m.autor === "cliente" ? " eu" : ""));
+      b.append(el("small", m.autor === "cliente" ? "Você"
+                 : m.autor === "motoboy" ? "Motoboy" : "Loja"), m.texto);
+      return b;
+    }));
+  }
+  formMensagem.onsubmit = async (e) => {
+    e.preventDefault();
+    await capi("/cliente/mensagens", json("POST",
+      { texto: formMensagem.elements.texto.value }));
+    formMensagem.reset();
+    carregarConversa();
+  };
+  formEndereco.onsubmit = async (e) => {
+    e.preventDefault();
+    const dados = Object.fromEntries(new FormData(formEndereco));
+    dados.bairro_id = Number(dados.bairro_id);
+    await capi("/cliente/enderecos", json("POST", dados));
+    formEndereco.reset();
+    mostrarConta();
+  };
+
+  async function mostrarConta() {
+    let eu;
+    try {
+      eu = await capi("/cliente/eu");
+    } catch {
+      localStorage.removeItem("cliente_token");
+      return;
+    }
+    entrar.hidden = true;
+    conta.hidden = false;
+    saudacao.textContent = `Olá, ${eu.nome}! (${eu.telefone})`;
+
+    historico.replaceChildren(...eu.pedidos.map(p => {
+      const bloco = el("section");
+      const quando = p.criado_em
+        ? new Date(p.criado_em).toLocaleString("pt-BR") : "";
+      bloco.append(
+        el("h3", `#${p.codigo} — ${statusTexto[p.status] || p.status}`),
+        el("p", quando),
+        ...p.itens.map(i => el("p",
+          `${i.quantidade}x ${i.nome}${i.detalhes ? " — " + i.detalhes : ""}`)),
+        el("p", `${dinheiro(p.total)} · ${p.endereco} - ${p.bairro}`));
+      const repetir = el("button", "🔁 Repetir este pedido");
+      repetir.onclick = () => repetirPedido(p.id);
+      const favorito = el("button",
+        p.favorito ? "⭐ Favorito (toque p/ tirar)" : "☆ Marcar favorito",
+        "secundario");
+      favorito.onclick = async () => {
+        await capi(`/cliente/pedidos/${p.id}/favorito`, { method: "PUT" });
+        mostrarConta();
+      };
+      bloco.append(repetir, favorito);
+      return bloco;
+    }));
+    if (!eu.pedidos.length)
+      historico.append(el("p", "Você ainda não fez pedidos."));
+
+    enderecos.replaceChildren(...eu.enderecos.map(e => {
+      const bloco = el("section");
+      bloco.append(el("p", `${e.rotulo}: ${e.endereco} - ${e.bairro || ""}`));
+      const apagar = el("button", "Apagar endereço", "secundario");
+      apagar.onclick = async () => {
+        if (!confirm("Apagar este endereço?")) return;
+        await capi("/cliente/enderecos/" + e.id, { method: "DELETE" });
+        mostrarConta();
+      };
+      bloco.append(apagar);
+      return bloco;
+    }));
+    carregarConversa();
+  }
+
+  if (localStorage.getItem("cliente_token")) mostrarConta();
+  setInterval(() => {
+    if (!conta.hidden) carregarConversa();
+  }, 15000);
+</script>
+<footer style="text-align:center;padding:14px 12px 20px;font-size:11px;opacity:.45;letter-spacing:.3px">desenvolvido por Armindo</footer>
+</body>
+</html>

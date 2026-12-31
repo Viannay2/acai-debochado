@@ -16,15 +16,39 @@ async function editar(p) {
   if (descricao === null) return;
   const preco = prompt("Preço:", p.preco);
   if (preco === null) return;
-  await mudar(p, { nome, descricao, preco: numero(preco) });
+  const tipo = prompt(
+    "Tipo: simples, acai (montável) ou hamburguer:", p.tipo || "simples");
+  if (tipo === null) return;
+  let itens_gratis = p.itens_gratis, preco_extra = p.preco_extra;
+  if (tipo === "acai") {
+    const ig = prompt("Itens grátis neste tamanho (vazio = regra da loja, -1 = ilimitado):",
+                      p.itens_gratis ?? "");
+    if (ig === null) return;
+    itens_gratis = ig === "" ? null : Number(ig);
+    const pe = prompt("Preço do item extra neste tamanho (vazio = regra da loja):",
+                      p.preco_extra ?? "");
+    if (pe === null) return;
+    preco_extra = pe === "" ? null : numero(pe);
+  }
+  await mudar(p, { nome, descricao, preco: numero(preco), tipo,
+                   itens_gratis, preco_extra });
 }
 
 async function novoComplemento(p) {
-  const nome = prompt("Nome do complemento:");
+  const nome = prompt("Nome do item:");
   if (!nome) return;
-  const preco = prompt("Preço (0 = grátis):", "0");
+  const ajuda = p.tipo === "acai"
+    ? "Grupo: meio, cima ou calda"
+    : p.tipo === "hamburguer"
+      ? "Grupo: ingrediente (já vem no lanche) ou extra (cobrado)"
+      : "Grupo: acompanhamento";
+  const grupo = prompt(ajuda, p.tipo === "acai" ? "cima"
+                       : p.tipo === "hamburguer" ? "ingrediente" : "acompanhamento");
+  if (grupo === null) return;
+  const preco = prompt("Preço (0 = grátis / dentro do limite):", "0");
   if (preco === null) return;
-  await api(`/produtos/${p.id}/complementos`, json("POST", { nome, preco: numero(preco) }));
+  await api(`/produtos/${p.id}/complementos`,
+            json("POST", { nome, preco: numero(preco), grupo: grupo.trim() }));
 }
 
 function botaoFoto(p) {
@@ -67,10 +91,12 @@ async function carregar() {
     const bloco = criar("section", "");
     const img = document.createElement("img");
     img.src = p.foto_url;
-    bloco.append(img, criar("h3", `${p.nome} - ${dinheiro(p.preco)}`), criar("p", p.descricao));
+    bloco.append(img, criar("h3", `${p.nome} - ${dinheiro(p.preco)}`),
+      criar("p", (p.descricao || "") +
+        (p.tipo && p.tipo !== "simples" ? ` [${p.tipo}]` : "")));
 
     for (const c of await api(`/produtos/${p.id}/complementos`)) {
-      bloco.append(criar("button", `${c.nome} (${dinheiro(c.preco)}) ✕`, async () => {
+      bloco.append(criar("button", `${c.nome} [${c.grupo || "acompanhamento"}] (${dinheiro(c.preco)}) ✕`, async () => {
         if (confirm("Apagar " + c.nome + "?"))
           await api("/produtos/complementos/" + c.id, { method: "DELETE" });
       }));
@@ -102,7 +128,10 @@ formCategoria.onsubmit = async (e) => {
 
 formProduto.onsubmit = async (e) => {
   e.preventDefault();
-  await api("/produtos", { method: "POST", body: new FormData(formProduto) });
+  const dados = new FormData(formProduto);
+  for (const campo of ["itens_gratis", "preco_extra"])
+    if (!dados.get(campo)) dados.delete(campo);
+  await api("/produtos", { method: "POST", body: dados });
   formProduto.reset();
   carregar();
 };

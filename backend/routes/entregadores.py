@@ -36,3 +36,22 @@ def criar_usuario(d: NovoUsuario, db=Depends(get_db)):
                    senha_hash=gerar_hash(d.senha), papel=d.papel))
     db.commit()
     return {"ok": True}
+
+
+@router.get("/usuarios", dependencies=[Depends(somente_admin)])
+def listar_usuarios(db=Depends(get_db)):
+    lista = (db.query(Usuario)
+             .filter(Usuario.papel.in_(("atendente", "entregador")),
+                     Usuario.ativo.is_(True)).all())
+    return [{"id": u.id, "nome": u.nome, "login": u.login,
+             "papel": u.papel} for u in lista]
+
+@router.delete("/usuarios/{id}", dependencies=[Depends(somente_admin)])
+def desativar_usuario(id: int, db=Depends(get_db)):
+    u = db.get(Usuario, id)
+    if not u or u.papel not in ("atendente", "entregador"):
+        raise HTTPException(404, "Usuário não encontrado")
+    u.ativo = False
+    u.latitude = u.longitude = None
+    db.commit()
+    return {"ok": True}

@@ -13,18 +13,18 @@
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<style>
-  #total { position:sticky; top:0; bottom:auto; z-index:1; }
-  .grade { grid-template-columns:1fr 1fr; }
-  .contador { display:flex; align-items:center; gap:8px; margin-top:auto; }
-  .contador span { flex:1; text-align:center; font-size:20px; }
-</style>
-<h3 id="total"></h3>
+<div id="topo">
+  <input id="busca" type="search" placeholder="🔎 Buscar item...">
+  <nav id="categorias"></nav>
+  <div id="barra-final"><h3 id="total"></h3><button id="continuar">Finalizar →</button></div>
+</div>
 <h1>Cardápio</h1>
+<p><a href="conta.html">👤 Meus pedidos e endereços</a></p>
 <div id="lista"></div>
-<input id="obs" maxlength="300" placeholder="Observação (ex.: açaí de 300 sem granola)">
-<button id="continuar">Finalizar pedido</button>
+<input id="obs" maxlength="300" placeholder="Observação (ex.: troco para 50)">
+<div id="veu" hidden><div id="janela"></div></div>
 <script src="js/api.js"></script>
+<script src="js/cliente.js"></script>
 <script src="js/cardapio.js"></script>
 
 <footer style="text-align:center;padding:14px 12px 20px;font-size:11px;opacity:.45;letter-spacing:.3px">desenvolvido por Armindo</footer>

@@ -21,12 +21,17 @@
 <link rel="stylesheet" href="../css/style.css">
 </head>
 <body>
-<a style="color:#ffd000" href="index.html">← Pedidos</a>
+<a href="index.html">← Pedidos</a>
 <h1>Minha loja</h1>
 <form id="formLoja">
   <input name="nome_loja" placeholder="Nome da loja" required>
   <input name="whatsapp" placeholder="WhatsApp com DDD (só números)" required>
   <label><input name="aberta" type="checkbox" style="display:inline;width:auto"> Loja aberta</label>
+  <h3>Montar açaí</h3>
+  <label>Itens grátis por açaí (-1 = quantos quiser)
+    <input name="itens_gratis" type="number" min="-1" max="100" step="1"></label>
+  <label>Preço de cada item extra (R$)
+    <input name="preco_extra" type="number" min="0" step="0.01"></label>
   <button>Salvar</button>
 </form>
 <h2>Bairros</h2>
@@ -36,14 +41,20 @@
   <button>Adicionar bairro</button>
 </form>
 <div id="listaBairros"></div>
-<h2>Entregadores</h2>
-<form id="formEntregador">
+<h2>Equipe (atendente e motoboy)</h2>
+<p>O atendente acompanha e monta os pedidos e libera para entrega,
+sem acesso a configurações nem ao cardápio.</p>
+<form id="formEquipe">
+  <select name="papel">
+    <option value="atendente">Atendente (pedidos)</option>
+    <option value="entregador">Motoboy (entregas)</option>
+  </select>
   <input name="nome" placeholder="Nome" required>
   <input name="login" placeholder="Login" required>
   <input name="senha" type="password" minlength="6" placeholder="Senha" required>
-  <button>Adicionar entregador</button>
+  <button>Criar login</button>
 </form>
-<div id="listaEntregadores"></div>
+<div id="listaEquipe"></div>
 <script src="../js/api.js"></script>
 <script>
   async function mostrar(rota, caixa) {
@@ -71,19 +82,45 @@
   }
 
   ligar(formBairro, "/bairros", listaBairros);
-  ligar(formEntregador, "/entregadores", listaEntregadores);
+
+  async function mostrarEquipe() {
+    const equipe = await api("/entregadores/usuarios");
+    listaEquipe.replaceChildren(...equipe.map(u => {
+      const b = document.createElement("button");
+      b.textContent = `${u.nome} (${u.papel === "atendente" ? "atendente" : "motoboy"}, login ${u.login}) ✕`;
+      b.onclick = async () => {
+        if (!confirm("Desativar o acesso de " + u.nome + "?")) return;
+        await api("/entregadores/usuarios/" + u.id, { method: "DELETE" });
+        mostrarEquipe();
+      };
+      return b;
+    }));
+  }
+  formEquipe.onsubmit = async (e) => {
+    e.preventDefault();
+    await api("/entregadores/usuarios",
+              json("POST", Object.fromEntries(new FormData(formEquipe))));
+    formEquipe.reset();
+    mostrarEquipe();
+    alert("Login criado!");
+  };
+  mostrarEquipe();
 
   api("/loja").then(loja => {
     if (!loja) return;
     formLoja.elements.nome_loja.value = loja.nome_loja || "";
     formLoja.elements.whatsapp.value = loja.whatsapp || "";
     formLoja.elements.aberta.checked = loja.aberta;
+    formLoja.elements.itens_gratis.value = loja.itens_gratis ?? 5;
+    formLoja.elements.preco_extra.value = loja.preco_extra ?? 2;
   });
 
   formLoja.onsubmit = async (e) => {
     e.preventDefault();
     const dados = Object.fromEntries(new FormData(formLoja));
     dados.aberta = formLoja.elements.aberta.checked;
+    dados.itens_gratis = Number(dados.itens_gratis);
+    dados.preco_extra = Number(dados.preco_extra);
     await api("/loja", json("PUT", dados));
     alert("Salvo!");
   };

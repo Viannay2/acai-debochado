@@ -21,6 +21,7 @@
   <select name="agendado_para" id="quando"></select>
   <input name="nome" placeholder="Seu nome" required>
   <input name="telefone" inputmode="numeric" placeholder="Telefone com DDD (só números)" required>
+  <select id="enderecosSalvos" hidden></select>
   <input name="endereco" placeholder="Rua, número, complemento" required>
   <select name="bairro_id" id="bairros" required></select>
   <select name="forma_pagamento">
@@ -33,9 +34,9 @@
   <button id="enviar" disabled>Confirmar pedido</button>
 </form>
 <script src="js/api.js"></script>
+<script src="js/cliente.js"></script>
 <script>
   const itens = JSON.parse(sessionStorage.getItem("carrinho") || "[]");
-  const dinheiro = (v) => "R$ " + Number(v).toFixed(2).replace(".", ",");
   let taxas = [], mostrarZap = false;
 
   function mostrarValor() {
@@ -68,10 +69,33 @@
   });
   observacao.value = sessionStorage.getItem("obs") || "";
 
+  async function preencherCliente() {
+    if (!localStorage.getItem("cliente_token")) return;
+    try {
+      const eu = await capi("/cliente/eu");
+      form.elements.nome.value = eu.nome;
+      form.elements.telefone.value = eu.telefone;
+      if (eu.enderecos.length) {
+        enderecosSalvos.hidden = false;
+        enderecosSalvos.add(new Option("Usar endereço salvo...", ""));
+        eu.enderecos.forEach(e => enderecosSalvos.add(
+          new Option(`${e.rotulo}: ${e.endereco} - ${e.bairro || ""}`,
+                     JSON.stringify(e))));
+        enderecosSalvos.onchange = () => {
+          if (!enderecosSalvos.value) return;
+          const e = JSON.parse(enderecosSalvos.value);
+          form.elements.endereco.value = e.endereco;
+          if (e.bairro_id) { bairros.value = e.bairro_id; mostrarValor(); }
+        };
+      }
+    } catch { localStorage.removeItem("cliente_token"); }
+  }
+
   api("/bairros").then(lista => {
     taxas = lista;
     lista.forEach(b => bairros.add(new Option(b.nome, b.id)));
     mostrarValor();
+    preencherCliente();
   });
   bairros.onchange = mostrarValor;
   preparar();
@@ -87,11 +111,18 @@
       sessionStorage.removeItem("obs");
       resumo.replaceChildren();
       valor.textContent = "";
+      if (r.cliente_token) localStorage.setItem("cliente_token", r.cliente_token);
       const zap = mostrarZap
         ? `<a href="https://wa.me/55${r.whatsapp}?text=Pedido%20${r.codigo}">Falar no WhatsApp</a>` : "";
+      const codigo = r.codigo_acesso ? `
+        <p>🔑 Guarde seu <strong>código de acesso</strong> para ver seus pedidos
+        e endereços em qualquer celular:</p>
+        <div class="codigo-acesso">${r.codigo_acesso}</div>
+        <p>Se perder, peça um novo para a loja no WhatsApp.</p>` : "";
       form.innerHTML = `<h2>Pedido ${r.codigo} enviado!</h2>
-        <p>Total: ${dinheiro(r.total)}</p>
-        <p><a href="acompanhamento.html?t=${r.token}">Acompanhar pedido</a></p>${zap}`;
+        <p>Total: ${dinheiro(r.total)}</p>${codigo}
+        <p><a href="acompanhamento.html?t=${r.token}">Acompanhar pedido</a></p>
+        <p><a href="conta.html">Meus pedidos</a></p>${zap}`;
     } catch {
       enviar.disabled = false;
     }

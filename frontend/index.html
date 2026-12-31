@@ -22,17 +22,23 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body style="text-align:center">
-  <img src="img/capa.jpg" alt="Açaí Debochado">
+  <div class="hero"><span class="selo" id="selo">🟢 Aberto</span><img src="img/capa.jpg" alt="Açaí Debochado"></div>
   <div id="carrossel" style="display:flex;overflow-x:auto;scroll-snap-type:x mandatory"></div>
   <h1>Sabor que dá o que falar!</h1>
   <p id="aviso"></p>
   <a href="cardapio.html"><button>🛒 Fazer meu pedido</button></a>
+  <a href="conta.html"><button class="secundario">👤 Meus pedidos</button></a>
   <button id="compartilhar" hidden>📤 Compartilhar</button>
-  <a id="jogar" href="jogo.html" hidden style="color:#ffd000">🎮 Jogar Pega o Açaí</a>
+  <a id="jogar" href="jogo.html" hidden >🎮 Jogar Pega o Açaí</a>
   <script src="js/api.js"></script>
   <script src="js/recursos.js"></script>
   <script>
     api("/recursos").then(r => { jogar.hidden = !r.jogo; });
+    new MutationObserver(() => {
+      const aberto = aviso.textContent.includes("Aberta");
+      selo.textContent = aberto ? "🟢 Aberto agora" : "🔴 Fechado agora";
+      selo.classList.toggle("fechado", !aberto);
+    }).observe(aviso, { childList: true });
   </script>
 <footer style="text-align:center;padding:14px 12px 20px;font-size:11px;opacity:.45;letter-spacing:.3px">desenvolvido por Armindo</footer>
 </body>

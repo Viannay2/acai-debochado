@@ -31,6 +31,15 @@
   <input name="nome" placeholder="Nome do produto" required>
   <input name="descricao" placeholder="Descrição">
   <input name="preco" type="number" step="0.01" min="0" placeholder="Preço" required>
+  <select name="tipo">
+    <option value="simples">Produto simples</option>
+    <option value="acai">Açaí montável (meio/cima/calda)</option>
+    <option value="hamburguer">Hambúrguer (completo, tirar/adicionar)</option>
+  </select>
+  <input name="itens_gratis" type="number" min="-1" step="1"
+         placeholder="Açaí: itens grátis neste tamanho (vazio = regra da loja, -1 = ilimitado)">
+  <input name="preco_extra" type="number" min="0" step="0.01"
+         placeholder="Açaí: preço do item extra neste tamanho (vazio = regra da loja)">
   <input name="foto" type="file" accept="image/jpeg,image/png,image/webp" required>
   <button>Salvar produto</button>
 </form>

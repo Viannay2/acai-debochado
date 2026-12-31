@@ -16,12 +16,22 @@
 <h1 id="titulo">Seu pedido</h1>
 <h2 id="situacao">Carregando...</h2>
 <p id="pontos"></p>
+<h2>Conversa com a loja</h2>
+<div id="conversa"></div>
+<form id="formMensagem" hidden>
+  <input name="texto" maxlength="500" placeholder="Escreva para a loja..." required>
+  <button>Enviar mensagem</button>
+</form>
+<p id="entrarConta"><a href="conta.html">Entre com seu telefone e código para conversar e ver seu histórico</a></p>
 <script src="js/api.js"></script>
+<script src="js/cliente.js"></script>
 <script>
   const token = encodeURIComponent(new URLSearchParams(location.search).get("t"));
   const textos = {
     recebido: "Pedido recebido",
-    confirmado: "Pedido confirmado, em preparo",
+    confirmado: "Pedido confirmado",
+    montando: "Estamos montando seu pedido 🍧",
+    pronto: "Pedido pronto, aguardando o motoboy",
     em_entrega: "Saiu para entrega 🛵",
     entregue: "Entregue. Bom apetite!",
     cancelado: "Pedido cancelado"
@@ -38,8 +48,29 @@
       : `⭐ ${f.progresso} de ${f.meta} pedidos para ganhar ${f.premio}`;
   }
 
+  async function carregarConversa() {
+    if (!localStorage.getItem("cliente_token")) return;
+    entrarConta.hidden = true;
+    formMensagem.hidden = false;
+    const msgs = await capi("/cliente/mensagens");
+    conversa.replaceChildren(...msgs.map(m => {
+      const b = el("div", "", "balao" + (m.autor === "cliente" ? " eu" : ""));
+      b.append(el("small", m.autor === "cliente" ? "Você"
+                 : m.autor === "motoboy" ? "Motoboy" : "Loja"), m.texto);
+      return b;
+    }));
+  }
+  formMensagem.onsubmit = async (e) => {
+    e.preventDefault();
+    await capi("/cliente/mensagens", json("POST",
+      { texto: formMensagem.elements.texto.value }));
+    formMensagem.reset();
+    carregarConversa();
+  };
+
   carregar();
-  setInterval(carregar, 15000);
+  carregarConversa();
+  setInterval(() => { carregar(); carregarConversa(); }, 15000);
 </script>
 
 <footer style="text-align:center;padding:14px 12px 20px;font-size:11px;opacity:.45;letter-spacing:.3px">desenvolvido por Armindo</footer>

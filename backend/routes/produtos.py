@@ -17,10 +17,15 @@ class DadosProduto(BaseModel):
     categoria_id: int
     descricao: str = Field("", max_length=300)
     ativo: bool = True
+    tipo: str = "simples"  # simples, acai ou hamburguer
+    itens_gratis: int | None = None  # vazio = regra da loja; -1 = ilimitado
+    preco_extra: Decimal | None = None
 
 class DadosComplemento(BaseModel):
     nome: str = Field(min_length=1, max_length=60)
     preco: Decimal = Field(0, ge=0)
+    # acompanhamento, meio, cima, calda, ingrediente ou extra
+    grupo: str = "acompanhamento"
 
 def buscar(db, modelo, id):
     item = db.get(modelo, id)
@@ -52,15 +57,25 @@ def listar_todos(db=Depends(get_db)):
 @router.post("", dependencies=admin)
 def criar(nome: str = Form(..., max_length=100), preco: Decimal = Form(..., ge=0),
           categoria_id: int = Form(...), descricao: str = Form("", max_length=300),
+          tipo: str = Form("simples"),
+          itens_gratis: int | None = Form(None),
+          preco_extra: Decimal | None = Form(None),
           foto: UploadFile = File(...), db=Depends(get_db)):
     buscar(db, Categoria, categoria_id)
+    if tipo not in ("simples", "acai", "hamburguer"):
+        raise HTTPException(400, "Tipo inválido")
     return salvar(db, Produto(nome=nome, preco=preco, categoria_id=categoria_id,
-                              descricao=descricao, foto_url=salvar_foto(foto)))
+                              descricao=descricao, tipo=tipo,
+                              itens_gratis=itens_gratis,
+                              preco_extra=preco_extra,
+                              foto_url=salvar_foto(foto)))
 
 @router.put("/{id}", dependencies=admin)
 def editar(id: int, dados: DadosProduto, db=Depends(get_db)):
     p = buscar(db, Produto, id)
     buscar(db, Categoria, dados.categoria_id)
+    if dados.tipo not in ("simples", "acai", "hamburguer"):
+        raise HTTPException(400, "Tipo inválido")
     for campo, valor in dados.model_dump().items():
         setattr(p, campo, valor)
     return salvar(db, p)
@@ -78,6 +93,9 @@ def listar_complementos(id: int, db=Depends(get_db)):
 @router.post("/{id}/complementos", dependencies=admin)
 def criar_complemento(id: int, dados: DadosComplemento, db=Depends(get_db)):
     buscar(db, Produto, id)
+    if dados.grupo not in ("acompanhamento", "meio", "cima", "calda",
+                           "ingrediente", "extra"):
+        raise HTTPException(400, "Grupo inválido")
     return salvar(db, Complemento(produto_id=id, **dados.model_dump()))
 
 @router.delete("/complementos/{id}", dependencies=admin)

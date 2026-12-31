@@ -2,7 +2,7 @@ from datetime import timezone
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from auth import get_db, somente_loja, usuario_atual
-from models import Cliente, ItemPedido, Pedido, Usuario, agora
+from models import Cliente, ItemPedido, Mensagem, Pedido, Usuario, agora
 
 router = APIRouter()
 
@@ -21,7 +21,9 @@ def minhas(u=Depends(usuario_atual), db=Depends(get_db)):
             "telefone": c.telefone, "endereco": f"{p.endereco}, {p.bairro}",
             "pagamento": p.forma_pagamento, "observacao": p.observacao,
             "total": float(total),
-            "itens": [f"{i.quantidade}x {i.nome_produto} {i.complementos}" for i in itens]})
+            "cliente_id": p.cliente_id,
+            "itens": [f"{i.quantidade}x {i.nome_produto}" +
+                      (f" — {i.detalhes}" if i.detalhes else "") for i in itens]})
     return saida
 
 @router.put("/minhas-entregas/{id}/finalizar")
@@ -52,3 +54,29 @@ def todas(db=Depends(get_db)):
     lista = db.query(Usuario).filter(Usuario.latitude.is_not(None))
     return [{"nome": u.nome, "latitude": u.latitude, "longitude": u.longitude,
              "quando": u.localizado_em.replace(tzinfo=timezone.utc)} for u in lista]
+
+
+class TextoMotoboy(BaseModel):
+    texto: str = Field(min_length=1, max_length=500)
+
+def _entrega_do_motoboy(db, u, id):
+    p = db.get(Pedido, id)
+    if not p or p.entregador_id != u.id:
+        raise HTTPException(404, "Entrega não encontrada")
+    return p
+
+@router.get("/minhas-entregas/{id}/mensagens")
+def mensagens_entrega(id: int, u=Depends(usuario_atual), db=Depends(get_db)):
+    p = _entrega_do_motoboy(db, u, id)
+    lista = (db.query(Mensagem).filter_by(cliente_id=p.cliente_id)
+             .order_by(Mensagem.id).limit(200).all())
+    return [{"autor": m.autor, "texto": m.texto} for m in lista]
+
+@router.post("/minhas-entregas/{id}/mensagens")
+def responder_entrega(id: int, d: TextoMotoboy, u=Depends(usuario_atual),
+                      db=Depends(get_db)):
+    p = _entrega_do_motoboy(db, u, id)
+    db.add(Mensagem(cliente_id=p.cliente_id, pedido_id=p.id,
+                    autor="motoboy", texto=d.texto.strip()))
+    db.commit()
+    return {"ok": True}
