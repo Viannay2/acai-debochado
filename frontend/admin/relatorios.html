@@ -10,3 +10,132 @@
 <meta name="apple-mobile-web-app-title" content="Açaí Debochado">
 <body><h1>Relatórios — fase 2</h1></body>
 </html>
+<style>
+  /* Relatórios: mesmo padrão roxo suave do dashboard/Recursos. */
+  body { background:linear-gradient(180deg,#e9ddff 0,#f3ecff 260px,#efe7ff 100%); }
+  #periodos { display:flex; gap:8px; overflow-x:auto; padding:4px 0 10px; scrollbar-width:none; }
+  #periodos button { width:auto; flex:0 0 auto; margin:0; padding:10px 16px; border-radius:999px;
+    background:#fff; color:#4c1d95; border:1px solid #d9c6ff; box-shadow:none; }
+  #periodos button.ativa { background:linear-gradient(90deg,#7c3aed,#ec4899); color:#fff; border-color:transparent; }
+  .cartoes { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; margin:12px 0; }
+  .numero { background:rgba(255,255,255,.85); border:1px solid #d9c6ff; border-radius:16px; padding:12px; text-align:center; }
+  .numero b { display:block; font-size:22px; color:#4c1d95; font-family:'Fredoka',sans-serif; }
+  .numero span { font-size:13px; font-weight:800; color:#5b4390; }
+  section.bloco { background:rgba(255,255,255,.72); border:1px solid #d9c6ff; border-radius:20px; padding:6px 14px 14px; margin:14px 0; }
+  section.bloco h2 { color:#4c1d95; }
+  .barra-linha { display:flex; align-items:center; gap:10px; margin:6px 0; font-weight:700; }
+  .barra-linha .rotulo { flex:0 0 92px; font-size:13px; color:#5b4390; }
+  .barra-linha .trilho { flex:1; background:#e9ddff; border-radius:999px; height:16px; overflow:hidden; }
+  .barra-linha .preenche { height:100%; background:linear-gradient(90deg,#7c3aed,#ec4899); border-radius:999px; }
+  .barra-linha .valor { flex:0 0 auto; font-size:13px; }
+  .vazio { text-align:center; color:#5b4390; font-weight:800; padding:18px 10px; }
+</style>
+<body>
+<p><a href="index.html">← Pedidos</a></p>
+<h1>📈 Relatórios de vendas</h1>
+<div id="periodos"></div>
+<div id="conteudo"><p class="vazio">Carregando...</p></div>
+<script src="../js/api.js"></script>
+<script>
+  const reais = v => Number(v || 0).toLocaleString("pt-BR",
+    { style: "currency", currency: "BRL" });
+  const nomesPagamento = { pix_online: "Pix pelo site", pix_entrega: "Pix na entrega",
+    dinheiro: "Dinheiro", debito_entrega: "Débito na entrega",
+    credito_entrega: "Crédito na entrega" };
+  const PERIODOS = [["hoje", "Hoje"], ["7d", "7 dias"], ["30d", "30 dias"],
+                    ["mes", "Este mês"]];
+  let periodo = "7d";
+
+  function el(tag, texto) {
+    const e = document.createElement(tag);
+    if (texto != null) e.textContent = texto;
+    return e;
+  }
+  function barras(itens, rotulo, valor, formatar) {
+    const max = Math.max(1, ...itens.map(valor));
+    return itens.map(i => {
+      const linha = el("div"); linha.className = "barra-linha";
+      const r = el("span", rotulo(i)); r.className = "rotulo";
+      const trilho = el("div"); trilho.className = "trilho";
+      const preenche = el("div"); preenche.className = "preenche";
+      preenche.style.width = Math.round(valor(i) / max * 100) + "%";
+      trilho.append(preenche);
+      const v = el("span", formatar(i)); v.className = "valor";
+      linha.append(r, trilho, v);
+      return linha;
+    });
+  }
+  function bloco(titulo, filhos) {
+    const s = el("section"); s.className = "bloco";
+    s.append(el("h2", titulo), ...filhos);
+    return s;
+  }
+
+  async function carregar() {
+    periodos.replaceChildren(...PERIODOS.map(([chave, rotulo]) => {
+      const b = el("button", rotulo);
+      b.className = chave === periodo ? "ativa" : "";
+      b.onclick = () => { periodo = chave; carregar(); };
+      return b;
+    }));
+    const r = await api("/painel/relatorios?periodo=" + periodo);
+    const cartoes = el("div"); cartoes.className = "cartoes";
+    [[reais(r.total_vendido), "vendido no período"],
+     [r.pedidos, "pedidos"],
+     [reais(r.ticket_medio), "ticket médio"],
+     [r.entregues + " entregues", r.cancelados + " cancelados"],
+     [reais(r.gorjetas), "gorjetas"],
+     [r.tempo_medio_entrega_min == null ? "—"
+        : r.tempo_medio_entrega_min + " min", "tempo médio de entrega"],
+    ].forEach(([valor, rotulo]) => {
+      const d = el("div"); d.className = "numero";
+      d.append(el("b", String(valor)), el("span", rotulo));
+      cartoes.append(d);
+    });
+    const partes = [cartoes];
+    if (!r.pedidos && !r.cancelados) {
+      const v = el("p", "Nenhuma venda neste período ainda.");
+      v.className = "vazio";
+      partes.push(v);
+    }
+    partes.push(bloco("Vendas por dia",
+      barras(r.por_dia, d => d.dia.slice(8) + "/" + d.dia.slice(5, 7),
+             d => d.total, d => reais(d.total) + " · " + d.pedidos + " ped.")));
+    const pagamentos = Object.entries(r.por_pagamento)
+      .map(([k, v]) => ({ nome: nomesPagamento[k] || k, total: v }))
+      .sort((a, b) => b.total - a.total);
+    partes.push(bloco("Por forma de pagamento", pagamentos.length
+      ? barras(pagamentos, p => p.nome, p => p.total, p => reais(p.total))
+      : [Object.assign(el("p", "Sem vendas no período."), { className: "vazio" })]));
+    partes.push(bloco("Produtos mais vendidos", r.produtos_mais_vendidos.length
+      ? barras(r.produtos_mais_vendidos, p => p.nome, p => p.quantidade,
+               p => p.quantidade + "x · " + reais(p.total))
+      : [Object.assign(el("p", "Sem vendas no período."), { className: "vazio" })]));
+    const horas = r.horarios_pico.filter(h => h.pedidos > 0);
+    partes.push(bloco("Horários de pico", horas.length
+      ? barras(horas, h => h.hora + "h", h => h.pedidos,
+               h => h.pedidos + " ped.")
+      : [Object.assign(el("p", "Sem vendas no período."), { className: "vazio" })]));
+    if (r.motoboys.length)
+      partes.push(bloco("Entregas por motoboy",
+        barras(r.motoboys, m => m.nome, m => m.entregas,
+               m => m.entregas + " entregas · " + reais(m.gorjetas) + " gorjeta")));
+    if (r.tempo_entrega)
+      partes.push(bloco("Tempo de entrega mostrado ao cliente",
+        [el("p", "🛵 " + r.tempo_entrega.texto + " — " +
+          ({ manual: "ajuste manual do momento",
+             bairro: "média real por bairro",
+             geral: "média real das entregas recentes",
+             configurado: "tempo configurado (ainda sem entregas suficientes p/ calcular)"
+           }[r.tempo_entrega.fonte] || r.tempo_entrega.fonte))]));
+    conteudo.replaceChildren(...partes);
+  }
+  if (sessionStorage.getItem("papel") !== "admin") {
+    conteudo.replaceChildren(Object.assign(
+      el("p", "Relatórios são só do administrador."), { className: "vazio" }));
+  } else {
+    carregar().catch(() => {});
+  }
+</script>
+</body>
+</html>

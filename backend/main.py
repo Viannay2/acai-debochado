@@ -58,6 +58,9 @@ COLUNAS_NOVAS = [
     ("configuracoes", "aviso_pausa", "VARCHAR(200)"),
     ("configuracoes", "tempo_estimado_min", "INTEGER DEFAULT 40"),
     ("banners", "pausado", "BOOLEAN DEFAULT FALSE"),
+    ("pedidos", "saiu_em", "TIMESTAMP WITH TIME ZONE"),
+    ("configuracoes", "tempo_manual_min", "INTEGER"),
+    ("configuracoes", "tempo_manual_em", "TIMESTAMP WITH TIME ZONE"),
 ]
 
 def migrar_colunas():

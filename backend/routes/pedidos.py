@@ -9,6 +9,7 @@ from models import *
 from routes.clientes import gerar_codigo, token_cliente
 from routes.horarios import Agendamento, opcoes
 from routes.recursos import ligada
+from tempo_entrega import estimativa
 from routes.configuracoes import pagamentos
 from routes.pix import codigo_pix, qr_svg
 
@@ -232,7 +233,9 @@ def acompanhar(token: str, db=Depends(get_db)):
              "total_com_gorjeta": float(total + gorjeta),
              "forma_pagamento": p.forma_pagamento,
              "pagamento_status": p.pagamento_status,
-             "gorjeta_status": p.gorjeta_status or "sem"}
+             "gorjeta_status": p.gorjeta_status or "sem",
+             # Estimativa pela média real (bairro do pedido, se houver dados)
+             "tempo_entrega": estimativa(db, p.bairro)}
     # Motoboy do pedido: nome/foto p/ cliente; telefone só em entrega ativa
     if p.entregador_id and p.status in ("em_entrega", "entregue"):
         u = db.get(Usuario, p.entregador_id)

@@ -5,7 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from auth import get_db, somente_admin, somente_loja
 from models import (Cliente, Configuracao, ItemPedido, Mensagem, Pedido,
-                    Produto, RegistroOperacao, Usuario)
+                    Produto, RegistroOperacao, Usuario, agora)
+from tempo_entrega import estimativa
 from routes.horarios import Agendamento
 from routes.recursos import Banner
 
@@ -114,6 +115,7 @@ def mudar(id: int, d: Mudanca, db=Depends(get_db)):
         if not u or u.papel != "entregador" or not u.ativo:
             raise HTTPException(400, "Escolha um entregador")
         p.entregador_id = u.id
+        p.saiu_em = agora()
     p.status = d.status
     db.commit()
     return {"ok": True}
@@ -156,7 +158,9 @@ def operacao(db=Depends(get_db)):
     return {
         "pausada": bool(loja.pausada),
         "aviso_pausa": loja.aviso_pausa or "",
-        "tempo_estimado_min": loja.tempo_estimado_min or 40,
+        "tempo_estimado_min": estimativa(db)["max"],
+        "tempo_entrega": estimativa(db),
+        "tempo_manual_min": loja.tempo_manual_min,
         # Sem preço: atendente opera o item, não mexe em valor.
         "produtos": [{"id": p.id, "nome": p.nome, "ativo": bool(p.ativo)}
                      for p in db.query(Produto).order_by(Produto.id)],
@@ -211,13 +215,120 @@ def pausar_loja(d: PausaLoja, db=Depends(get_db),
     return {"ok": True, "pausada": bool(loja.pausada)}
 
 class Tempo(BaseModel):
-    minutos: int = Field(ge=5, le=180)
+    minutos: int = Field(ge=0, le=180)  # 0 = voltar ao automático
 
 @router.put("/operacao/tempo")
 def ajustar_tempo(d: Tempo, db=Depends(get_db),
                   usuario=Depends(somente_loja)):
     loja = _loja(db)
-    loja.tempo_estimado_min = d.minutos
-    _registrar(db, usuario, "tempo_estimado", f"{d.minutos} min")
+    if d.minutos == 0:  # automático: média real das entregas
+        loja.tempo_manual_min = None
+        loja.tempo_manual_em = None
+        _registrar(db, usuario, "tempo_automatico", "")
+    else:  # correção manual do momento, tem prioridade
+        loja.tempo_manual_min = d.minutos
+        loja.tempo_manual_em = agora()
+        loja.tempo_estimado_min = d.minutos
+        _registrar(db, usuario, "tempo_estimado", f"{d.minutos} min")
     db.commit()
-    return {"ok": True, "tempo_estimado_min": d.minutos}
+    est = estimativa(db)
+    return {"ok": True, "tempo_estimado_min": est["max"],
+            "tempo_entrega": est, "tempo_manual_min": loja.tempo_manual_min}
+
+# --- Relatórios de vendas (só administrador) ---
+
+@router.get("/relatorios", dependencies=[Depends(somente_admin)])
+def relatorios(periodo: str = "7d", db=Depends(get_db)):
+    """Vendas por período — informação privilegiada, só administrador.
+
+    periodo: hoje | 7d | 30d | mes (mês atual). Sem venda = zero/vazio.
+    """
+    hoje = datetime.now(FUSO).date()
+    if periodo == "hoje":
+        primeiro = hoje
+    elif periodo == "7d":
+        primeiro = hoje - timedelta(days=6)
+    elif periodo == "30d":
+        primeiro = hoje - timedelta(days=29)
+    elif periodo == "mes":
+        primeiro = hoje.replace(day=1)
+    else:
+        raise HTTPException(400, "Período inválido")
+    inicio = datetime.combine(primeiro, time.min, FUSO).astimezone(timezone.utc)
+    fim = datetime.combine(hoje + timedelta(days=1), time.min,
+                           FUSO).astimezone(timezone.utc)
+    pedidos = (db.query(Pedido).filter(Pedido.criado_em >= inicio,
+                                       Pedido.criado_em < fim).all())
+    validos = [p for p in pedidos if p.status != "cancelado"]
+    cancelados = [p for p in pedidos if p.status == "cancelado"]
+
+    def local(p):
+        c = p.criado_em
+        if c.tzinfo is None:
+            c = c.replace(tzinfo=timezone.utc)
+        return c.astimezone(FUSO)
+
+    por_dia = {}
+    d = primeiro
+    while d <= hoje:
+        por_dia[d.isoformat()] = {"dia": d.isoformat(), "pedidos": 0,
+                                  "total": 0.0}
+        d += timedelta(days=1)
+    por_pagamento, produtos, horas, motoboys = {}, {}, {}, {}
+    total = gorjetas = 0.0
+    tempos = []
+    for p in validos:
+        itens, valor = _total(db, p)
+        total += valor
+        gorjetas += float(p.gorjeta or 0)
+        dia = local(p).date().isoformat()
+        if dia in por_dia:
+            por_dia[dia]["pedidos"] += 1
+            por_dia[dia]["total"] = round(por_dia[dia]["total"] + valor, 2)
+        por_pagamento[p.forma_pagamento] = round(
+            por_pagamento.get(p.forma_pagamento, 0.0) + valor, 2)
+        hora = local(p).hour
+        horas[hora] = horas.get(hora, 0) + 1
+        for i in itens:
+            pr = produtos.setdefault(i.nome_produto,
+                                     {"nome": i.nome_produto,
+                                      "quantidade": 0, "total": 0.0})
+            pr["quantidade"] += i.quantidade
+            pr["total"] = round(pr["total"]
+                                + float(i.preco_unitario) * i.quantidade, 2)
+        if p.status == "entregue" and p.entregue_em and p.criado_em:
+            minutos = ((p.entregue_em.replace(tzinfo=timezone.utc)
+                        if p.entregue_em.tzinfo is None else p.entregue_em)
+                       - (p.criado_em.replace(tzinfo=timezone.utc)
+                          if p.criado_em.tzinfo is None
+                          else p.criado_em)).total_seconds() / 60
+            if 5 <= minutos <= 240:
+                tempos.append(minutos)
+        if p.entregador_id and p.status == "entregue":
+            u = db.get(Usuario, p.entregador_id)
+            nome = u.nome if u else f"Motoboy {p.entregador_id}"
+            m = motoboys.setdefault(nome, {"nome": nome, "entregas": 0,
+                                           "gorjetas": 0.0})
+            m["entregas"] += 1
+            m["gorjetas"] = round(m["gorjetas"] + float(p.gorjeta or 0), 2)
+    return {
+        "periodo": periodo,
+        "inicio": primeiro.isoformat(), "fim": hoje.isoformat(),
+        "total_vendido": round(total, 2),
+        "pedidos": len(validos),
+        "ticket_medio": round(total / len(validos), 2) if validos else 0.0,
+        "entregues": sum(p.status == "entregue" for p in validos),
+        "em_andamento": sum(p.status not in FECHADOS for p in validos),
+        "cancelados": len(cancelados),
+        "gorjetas": round(gorjetas, 2),
+        "tempo_medio_entrega_min": (round(sum(tempos) / len(tempos))
+                                    if tempos else None),
+        "por_dia": list(por_dia.values()),
+        "por_pagamento": por_pagamento,
+        "produtos_mais_vendidos": sorted(
+            produtos.values(), key=lambda x: -x["quantidade"])[:10],
+        "horarios_pico": [{"hora": h, "pedidos": horas.get(h, 0)}
+                          for h in range(24)],
+        "motoboys": sorted(motoboys.values(), key=lambda x: -x["entregas"]),
+        "tempo_entrega": estimativa(db),
+    }

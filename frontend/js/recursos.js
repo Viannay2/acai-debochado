@@ -1,7 +1,9 @@
 api("/loja/publica").then(loja => {
   aviso.textContent = !loja.aberta ? "🔴 Fechada no momento"
     : loja.pausada ? "🟡 " + (loja.aviso_pausa || "Pausados por alguns minutos")
-    : "🟢 Aberta agora · entrega em ~" + (loja.tempo_estimado_min || 40) + " min";
+    : "🟢 Aberta agora · entrega em " +
+      ((loja.tempo_entrega && loja.tempo_entrega.texto) ||
+       ("~" + (loja.tempo_estimado_min || 40) + " min"));
 });
 
 api("/recursos").then(r => { compartilhar.hidden = !r.compartilhar; });

@@ -5,6 +5,7 @@ from auth import get_db, somente_admin
 from models import Bairro, Configuracao, Usuario
 from routes.produtos import salvar_foto
 from routes.recursos import definida, definir, ligada
+from tempo_entrega import estimativa
 
 router = APIRouter(tags=["Configurações"])
 admin = [Depends(somente_admin)]
@@ -224,12 +225,15 @@ def publica(db=Depends(get_db)):
     if not loja:
         return {"nome": "Minha Loja", "logo": None, "aberta": False,
                 "whatsapp": None, "itens_gratis": 5, "preco_extra": 2.0,
-                "pagamentos": pagamentos(db, None), "empresa": {}}
+                "pagamentos": pagamentos(db, None), "empresa": {},
+                "tempo_estimado_min": estimativa(db)["max"],
+                "tempo_entrega": estimativa(db)}
     return {"nome": loja.nome_loja, "logo": loja.logo_url,
             "aberta": loja.aberta, "whatsapp": loja.whatsapp,
             "pausada": bool(loja.pausada),
             "aviso_pausa": loja.aviso_pausa if loja.pausada else None,
-            "tempo_estimado_min": loja.tempo_estimado_min or 40,
+            "tempo_estimado_min": estimativa(db)["max"],
+            "tempo_entrega": estimativa(db),
             "itens_gratis": loja.itens_gratis if loja.itens_gratis is not None else 5,
             "preco_extra": float(loja.preco_extra) if loja.preco_extra is not None else 2.0,
             "pagamentos": pagamentos(db, loja),

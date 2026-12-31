@@ -16,6 +16,7 @@
 <h1 id="titulo">Seu pedido</h1>
 <h2 id="situacao">Carregando...</h2>
 <p id="pontos"></p>
+<p id="previsao" style="font-weight:800;color:#6d28d9"></p>
 <div id="pagamento"></div>
 <div id="motoboy"></div>
 <div id="gorjetaBox"></div>
@@ -77,6 +78,9 @@
     const p = await api("/pedidos/acompanhar/" + token);
     titulo.textContent = "Pedido " + p.codigo;
     situacao.textContent = textos[p.status];
+    previsao.textContent = p.tempo_entrega &&
+      !["entregue", "cancelado"].includes(p.status)
+      ? "🛵 Previsão de entrega: " + p.tempo_entrega.texto : "";
 
     // Pagamento Pix aguardando / gorjeta
     pagamento.replaceChildren();

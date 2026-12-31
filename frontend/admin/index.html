@@ -385,15 +385,22 @@
         carregar();
       }), aviso);
     const tempo = el("select", "");
+    tempo.add(new Option("Automático (média real das entregas)", 0));
     [20, 30, 40, 50, 60, 90].forEach(m =>
-      tempo.add(new Option("Entrega em ~" + m + " min", m)));
-    tempo.value = String(op.tempo_estimado_min);
+      tempo.add(new Option("Manual: entrega em ~" + m + " min", m)));
+    tempo.value = String(op.tempo_manual_min || 0);
     tempo.onchange = async () => {
       await api("/painel/operacao/tempo",
                 json("PUT", { minutos: Number(tempo.value) }));
       carregar();
     };
-    corpo.push(el("label", "Tempo estimado do momento"), tempo);
+    const fonteTempo = { manual: "ajuste manual do momento",
+      bairro: "média real do bairro", geral: "média real das entregas",
+      configurado: "tempo configurado (ainda sem entregas p/ calcular)" };
+    corpo.push(el("label", "Tempo de entrega: " +
+      (op.tempo_entrega ? op.tempo_entrega.texto + " (" +
+        (fonteTempo[op.tempo_entrega.fonte] || op.tempo_entrega.fonte) + ")"
+        : op.tempo_estimado_min + " min")), tempo);
     if (op.produtos.length) {
       corpo.push(el("h3", "Itens de venda"));
       op.produtos.forEach(p => corpo.push(linhaOp(

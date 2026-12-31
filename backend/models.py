@@ -37,6 +37,10 @@ class Configuracao(Base):  # dados da loja
     pausada = Column(Boolean, default=False)
     aviso_pausa = Column(String(200))
     tempo_estimado_min = Column(Integer, default=40)
+    # Ajuste manual do vendedor: tem prioridade sobre o tempo calculado
+    # enquanto estiver definido (vazio = automático, pela média real).
+    tempo_manual_min = Column(Integer)
+    tempo_manual_em = Column(DateTime(timezone=True))
     # Montar açaí: quantos acompanhamentos vão grátis (-1 = ilimitado)
     # e quanto custa cada item extra além do limite.
     itens_gratis = Column(Integer, default=5)
@@ -135,6 +139,7 @@ class Pedido(Base):
     # sem | na_entrega | aguardando_pix | cliente_diz_pago | confirmado
     gorjeta_status = Column(String(30), default="sem")
     criado_em = Column(DateTime(timezone=True), default=agora)
+    saiu_em = Column(DateTime(timezone=True))  # carimbo ao sair p/ entrega
     entregue_em = Column(DateTime(timezone=True))
 
 class ItemPedido(Base):
