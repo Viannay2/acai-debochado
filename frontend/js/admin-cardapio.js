@@ -60,8 +60,13 @@ function botaoFoto(p) {
   campo.type = "file";
   campo.accept = "image/jpeg,image/png,image/webp";
   campo.onchange = async () => {
+    if (!campo.files[0]) return;
+    const ajustada = await ajustarFoto(campo.files[0],
+      { proporcao: 4 / 3, larguraSaida: 800, titulo: "Foto do produto" });
+    campo.value = "";
+    if (!ajustada) return;
     const dados = new FormData();
-    dados.append("foto", campo.files[0]);
+    dados.append("foto", ajustada);
     await api(`/produtos/${p.id}/foto`, { method: "PUT", body: dados });
     carregar();
   };
@@ -132,9 +137,14 @@ formCategoria.onsubmit = async (e) => {
   carregar();
 };
 
+ligarAjusteFoto(formProduto.elements.foto,
+  { proporcao: 4 / 3, larguraSaida: 800, titulo: "Foto do produto" });
+
 formProduto.onsubmit = async (e) => {
   e.preventDefault();
   const dados = new FormData(formProduto);
+  const foto = fotoDoCampo(formProduto.elements.foto);
+  if (foto) dados.set("foto", foto);
   for (const campo of ["itens_gratis", "preco_extra"])
     if (!dados.get(campo)) dados.delete(campo);
   await api("/produtos", { method: "POST", body: dados });

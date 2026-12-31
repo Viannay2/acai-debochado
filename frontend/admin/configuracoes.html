@@ -105,6 +105,7 @@ sem acesso a configurações nem ao cardápio.</p>
 </form>
 <div id="listaEquipe"></div>
 <script src="../js/api.js"></script>
+<script src="../js/ajustar-foto.js"></script>
 <script>
   async function mostrar(rota, caixa) {
     const itens = await api(rota);
@@ -160,9 +161,11 @@ sem acesso a configurações nem ao cardápio.</p>
       foto.type = "file"; foto.accept = "image/jpeg,image/png,image/webp";
       const enviarFoto = document.createElement("button");
       enviarFoto.textContent = u.foto_url ? "Trocar foto" : "Enviar foto";
+      ligarAjusteFoto(foto, { proporcao: 1, larguraSaida: 600,
+        redondo: true, titulo: "Foto de " + u.nome });
       enviarFoto.onclick = async () => {
-        if (!foto.files[0]) { alert("Escolha a foto primeiro"); return; }
-        const dados = new FormData(); dados.append("foto", foto.files[0]);
+        if (!fotoDoCampo(foto)) { alert("Escolha a foto primeiro"); return; }
+        const dados = new FormData(); dados.append("foto", fotoDoCampo(foto));
         await api("/entregadores/usuarios/" + u.id + "/foto",
                   { method: "PUT", body: dados });
         mostrarEquipe();
@@ -235,9 +238,14 @@ sem acesso a configurações nem ao cardápio.</p>
   <button>Enviar logo</button>
 </form>
 <script>
+  ligarAjusteFoto(formLogo.elements.foto,
+    { proporcao: 1, larguraSaida: 600, titulo: "Logo da loja" });
   formLogo.onsubmit = async (e) => {
     e.preventDefault();
-    await api("/loja/logo", { method: "PUT", body: new FormData(formLogo) });
+    const dados = new FormData(formLogo);
+    const foto = fotoDoCampo(formLogo.elements.foto);
+    if (foto) dados.set("foto", foto);
+    await api("/loja/logo", { method: "PUT", body: dados });
     alert("Logo salva!");
   };
 </script>

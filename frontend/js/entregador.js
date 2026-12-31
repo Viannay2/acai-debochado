@@ -140,9 +140,11 @@ async function carregarPerfil() {
   const foto = document.createElement("input");
   foto.type = "file"; foto.accept = "image/jpeg,image/png,image/webp";
   const enviarFoto = el("button", eu.foto_url ? "Trocar minha foto" : "Enviar minha foto");
+  ligarAjusteFoto(foto, { proporcao: 1, larguraSaida: 600,
+    redondo: true, titulo: "Minha foto" });
   enviarFoto.onclick = async () => {
-    if (!foto.files[0]) { alert("Escolha a foto primeiro"); return; }
-    const dados = new FormData(); dados.append("foto", foto.files[0]);
+    if (!fotoDoCampo(foto)) { alert("Escolha a foto primeiro"); return; }
+    const dados = new FormData(); dados.append("foto", fotoDoCampo(foto));
     await api("/entregadores/meu-perfil/foto", { method: "PUT", body: dados });
     carregarPerfil();
   };

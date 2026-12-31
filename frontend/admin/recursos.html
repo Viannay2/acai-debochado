@@ -48,6 +48,7 @@
 </form>
 <div id="lista"></div>
 <script src="../js/api.js"></script>
+<script src="../js/ajustar-foto.js"></script>
 <script>
   function botao(texto, acao) {
     const b = document.createElement("button");
@@ -131,9 +132,15 @@
             () => api("/banners/" + b.id, { method: "DELETE" }))));
   }
 
+  ligarAjusteFoto(form.elements.foto,
+    { proporcao: 12 / 5, larguraSaida: 1200, titulo: "Foto do banner" });
+
   form.onsubmit = async (e) => {
     e.preventDefault();
-    await api("/banners", { method: "POST", body: new FormData(form) });
+    const dados = new FormData(form);
+    const foto = fotoDoCampo(form.elements.foto);
+    if (foto) dados.set("foto", foto);
+    await api("/banners", { method: "POST", body: dados });
     form.reset();
     carregar();
   };
