@@ -54,3 +54,9 @@ def somente_admin(u=Depends(usuario_atual)):
     if u.papel != "admin":
         raise HTTPException(403, "Acesso restrito")
     return u
+
+def somente_loja(u=Depends(usuario_atual)):
+    # admin (dono) e atendente (recebe pedidos, sem editar cardápio/configurações)
+    if u.papel not in ("admin", "atendente"):
+        raise HTTPException(403, "Acesso restrito")
+    return u

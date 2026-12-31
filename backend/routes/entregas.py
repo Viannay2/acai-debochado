@@ -1,11 +1,11 @@
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from auth import get_db, somente_admin
+from auth import get_db, somente_loja
 from models import Cliente, ItemPedido, Pedido, Usuario
 from routes.horarios import Agendamento
 
-router = APIRouter(prefix="/painel", dependencies=[Depends(somente_admin)])
+router = APIRouter(prefix="/painel", dependencies=[Depends(somente_loja)])
 FECHADOS = ("entregue", "cancelado")
 
 class Mudanca(BaseModel):

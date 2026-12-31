@@ -1,0 +1,23 @@
+{
+  "name": "Açaí Debochado - Motoboy",
+  "short_name": "Motoboy",
+  "start_url": "/app/entregador/index.html",
+  "scope": "/app/",
+  "display": "standalone",
+  "background_color": "#2a0a3a",
+  "theme_color": "#6d28d9",
+  "icons": [
+    {
+      "src": "/app/img/icon-motoboy-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/app/img/icon-motoboy-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

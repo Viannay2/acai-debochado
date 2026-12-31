@@ -1,0 +1,23 @@
+{
+  "name": "Açaí Debochado - Cardápio",
+  "short_name": "Cardápio",
+  "start_url": "/app/cardapio.html",
+  "scope": "/app/",
+  "display": "standalone",
+  "background_color": "#2a0a3a",
+  "theme_color": "#6d28d9",
+  "icons": [
+    {
+      "src": "/app/img/icon-cardapio-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/app/img/icon-cardapio-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

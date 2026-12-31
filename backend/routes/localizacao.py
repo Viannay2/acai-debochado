@@ -1,7 +1,7 @@
 from datetime import timezone
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from auth import get_db, somente_admin, usuario_atual
+from auth import get_db, somente_loja, usuario_atual
 from models import Cliente, ItemPedido, Pedido, Usuario, agora
 
 router = APIRouter()
@@ -47,7 +47,7 @@ def encerrar(u=Depends(usuario_atual), db=Depends(get_db)):
     db.commit()
     return {"ok": True}
 
-@router.get("/localizacoes", dependencies=[Depends(somente_admin)])
+@router.get("/localizacoes", dependencies=[Depends(somente_loja)])
 def todas(db=Depends(get_db)):
     lista = db.query(Usuario).filter(Usuario.latitude.is_not(None))
     return [{"nome": u.nome, "latitude": u.latitude, "longitude": u.longitude,

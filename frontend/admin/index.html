@@ -1,19 +1,19 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" type="image/png" sizes="32x32" href="../img/icon-32.png">
-<link rel="apple-touch-icon" sizes="180x180" href="../img/icon-180.png">
-<link rel="manifest" href="../manifest.json">
+<link rel="apple-touch-icon" sizes="180x180" href="../img/icon-loja-180.png">
+<link rel="manifest" href="../manifest-loja.json">
 <meta name="theme-color" content="#6d28d9">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Açaí Debochado">
 <link rel="stylesheet" href="../css/style.css">
 <h1>Pedidos</h1>
-<a href="cardapio.html">Cardápio</a> |
+<span id="menuAdmin"><a href="cardapio.html">Cardápio</a> |
 <a href="configuracoes.html">Configurações</a> |
 <a href="recursos.html">Recursos</a> |
 <a href="horarios.html">Horários</a> |
-<a href="fidelidade.html">Fidelidade</a>
+<a href="fidelidade.html">Fidelidade</a></span>
 <div id="lista"></div>
 <h2>Entregadores no mapa</h2>
 <div id="mapa"></div>
@@ -36,7 +36,8 @@
 
   async function mudar(id, status, entregador_id = null) {
     await api("/painel/pedidos/" + id, json("PUT", { status, entregador_id }));
-    carregar();
+    if (sessionStorage.getItem("papel") === "atendente") menuAdmin.remove();
+  carregar();
   }
 
   function avisar(p) {
