@@ -32,6 +32,11 @@ class Configuracao(Base):  # dados da loja
     telefone_loja = Column(String(20))
     email_loja = Column(String(120))
     aberta = Column(Boolean, default=False)
+    # Pausa operacional (atendente pode ligar/desligar no painel):
+    # loja aberta, mas sem receber pedido novo por um tempo.
+    pausada = Column(Boolean, default=False)
+    aviso_pausa = Column(String(200))
+    tempo_estimado_min = Column(Integer, default=40)
     # Montar açaí: quantos acompanhamentos vão grátis (-1 = ilimitado)
     # e quanto custa cada item extra além do limite.
     itens_gratis = Column(Integer, default=5)
@@ -154,6 +159,15 @@ class EnderecoCliente(Base):
     endereco = Column(String(250), nullable=False)
     bairro_id = Column(Integer)
     bairro = Column(String(80))
+
+class RegistroOperacao(Base):  # quem pausou/reativou o quê no painel
+    __tablename__ = "registros_operacao"
+    id = chave()
+    usuario_id = Column(Integer)
+    usuario_nome = Column(String(100))
+    acao = Column(String(60), nullable=False)
+    detalhe = Column(String(200))
+    criado_em = Column(DateTime(timezone=True), default=agora)
 
 class Mensagem(Base):  # conversa cliente <-> loja (e motoboy no pedido)
     __tablename__ = "mensagens"

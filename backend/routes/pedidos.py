@@ -125,6 +125,10 @@ def criar(d: NovoPedido, db=Depends(get_db)):
         obs = f"⏰ AGENDADO {quando:%d/%m às %H:%M}. {obs}"[:300]
     elif not loja.aberta:
         raise HTTPException(400, "A loja está fechada")
+    elif loja.pausada:
+        raise HTTPException(400, loja.aviso_pausa
+                            or "Estamos pausados por alguns minutos. "
+                               "Volte já já!")
     aceitos = pagamentos(db, loja)
     forma = {"cartao": "credito_entrega"}.get(d.forma_pagamento, d.forma_pagamento)
     if forma == "pix":  # cliente antigo: online se houver chave, senão entrega

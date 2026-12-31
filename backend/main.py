@@ -54,6 +54,10 @@ COLUNAS_NOVAS = [
     ("configuracoes", "endereco_cep", "VARCHAR(9)"),
     ("configuracoes", "telefone_loja", "VARCHAR(20)"),
     ("configuracoes", "email_loja", "VARCHAR(120)"),
+    ("configuracoes", "pausada", "BOOLEAN DEFAULT FALSE"),
+    ("configuracoes", "aviso_pausa", "VARCHAR(200)"),
+    ("configuracoes", "tempo_estimado_min", "INTEGER DEFAULT 40"),
+    ("banners", "pausado", "BOOLEAN DEFAULT FALSE"),
 ]
 
 def migrar_colunas():

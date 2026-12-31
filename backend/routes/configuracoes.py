@@ -227,6 +227,9 @@ def publica(db=Depends(get_db)):
                 "pagamentos": pagamentos(db, None), "empresa": {}}
     return {"nome": loja.nome_loja, "logo": loja.logo_url,
             "aberta": loja.aberta, "whatsapp": loja.whatsapp,
+            "pausada": bool(loja.pausada),
+            "aviso_pausa": loja.aviso_pausa if loja.pausada else None,
+            "tempo_estimado_min": loja.tempo_estimado_min or 40,
             "itens_gratis": loja.itens_gratis if loja.itens_gratis is not None else 5,
             "preco_extra": float(loja.preco_extra) if loja.preco_extra is not None else 2.0,
             "pagamentos": pagamentos(db, loja),

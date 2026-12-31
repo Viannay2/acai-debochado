@@ -19,16 +19,85 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Açaí Debochado">
 <link rel="stylesheet" href="../css/style.css">
+<style>
+  /* Dashboard de pedidos: mesmo padrão aprovado dos Recursos —
+     fundo roxo suave, organizado, celular primeiro. */
+  body { background:linear-gradient(180deg,#e9ddff 0,#f3ecff 260px,#efe7ff 100%); }
+  #menuLoja { font-size:15px; line-height:1.9; }
+  #resumo { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr));
+    gap:10px; margin:12px 0; }
+  #resumo .numero { background:rgba(255,255,255,.85); border:1px solid #d9c6ff;
+    border-radius:16px; padding:12px; text-align:center; }
+  #resumo .numero b { display:block; font-size:22px; color:#4c1d95;
+    font-family:'Fredoka',sans-serif; }
+  #resumo .numero span { font-size:13px; font-weight:800; color:#5b4390; }
+  #ferramentas { display:flex; gap:8px; align-items:center; }
+  #buscaPedidos { flex:1; margin:8px 0; border-radius:999px; }
+  #som { width:auto; flex:0 0 auto; margin:8px 0; padding:13px 16px;
+    border-radius:999px; }
+  #abas { display:flex; gap:8px; overflow-x:auto; padding:4px 0 8px;
+    scrollbar-width:none; position:sticky; top:0; z-index:20;
+    background:rgba(243,236,255,.97); }
+  #abas button { width:auto; flex:0 0 auto; margin:0; padding:10px 16px;
+    border-radius:999px; background:#fff; color:#4c1d95;
+    border:1px solid #d9c6ff; box-shadow:none; }
+  #abas button.ativa { background:linear-gradient(90deg,#7c3aed,#ec4899);
+    color:#fff; border-color:transparent; }
+  #abas .conta { background:#db2777; color:#fff; border-radius:999px;
+    padding:1px 8px; font-size:13px; margin-left:6px; }
+  #abas button.ativa .conta { background:#fff; color:#db2777; }
+  .vazio { text-align:center; color:#5b4390; font-weight:800; padding:28px 10px; }
+  #lista { display:grid; grid-template-columns:repeat(auto-fill,minmax(290px,1fr));
+    gap:12px; align-items:start; }
+  #lista section { margin:0; }
+  #lista section h3 { background:#efe7ff; padding:10px; border-radius:10px;
+    margin-top:0; color:#4c1d95; display:flex; justify-content:space-between;
+    gap:8px; align-items:center; }
+  #lista section p { margin:6px 0; }
+  .relogio { font-size:14px; font-weight:800; padding:4px 10px;
+    border-radius:999px; background:#dcfce7; color:#15803d; white-space:nowrap; }
+  .relogio.alerta { background:#fef3c7; color:#b45309; }
+  .relogio.atraso { background:#fee2e2; color:#b91c1c; }
+  details.operacao { background:rgba(255,255,255,.72); border:1px solid #d9c6ff;
+    border-radius:20px; padding:6px 14px 14px; margin:14px 0; }
+  details.operacao summary { font-family:'Fredoka',sans-serif; color:#4c1d95;
+    font-size:20px; font-weight:600; padding:12px 2px; cursor:pointer; }
+  .linha-op { display:flex; align-items:center; gap:12px; background:#fff;
+    border:1px solid #e2d4ff; border-radius:16px; padding:10px 14px; margin:8px 0; }
+  .linha-op .rotulo { flex:1; font-weight:800; }
+  .linha-op button { width:auto; margin:0; padding:10px 16px; border-radius:999px; }
+  .linha-op.pausado { opacity:.65; }
+  #filtroHistorico { display:flex; gap:8px; }
+  #filtroHistorico input { margin:8px 0; }
+  #mapa a { display:block; padding:8px 0; }
+</style>
 </head>
 <body>
 <h1>Pedidos</h1>
-<span id="menuAdmin"><a href="cardapio.html">Cardápio</a> |
+<div id="menuLoja"><span id="menuAdmin"><a href="cardapio.html">Cardápio</a> |
 <a href="configuracoes.html">Configurações</a> |
 <a href="recursos.html">Recursos</a> |
 <a href="horarios.html">Horários</a> |
-<a href="fidelidade.html">Fidelidade</a> |</span>
-<a href="#" id="sair">Sair</a>
+<a href="fidelidade.html">Fidelidade</a> |
+<a href="relatorios.html">Relatórios</a> |</span>
+<a href="#" id="sair">Sair</a></div>
+
+<div id="resumo" hidden></div>
+<div id="ferramentas">
+  <input id="buscaPedidos" type="search" placeholder="🔎 Buscar cliente, código ou telefone">
+  <button id="som" class="secundario" type="button">🔕 Som desligado</button>
+</div>
+<nav id="abas"></nav>
+<div id="filtroHistorico" hidden>
+  <input id="diaHistorico" type="date">
+</div>
 <div id="lista"></div>
+
+<details class="operacao" id="operacao">
+  <summary>🎛️ Operação do turno</summary>
+  <div id="operacaoCorpo"></div>
+</details>
+
 <h2>Entregadores no mapa</h2>
 <div id="mapa"></div>
 <script src="../js/api.js"></script>
@@ -43,12 +112,20 @@
     cancelado: "seu pedido foi cancelado"
   };
   const rotulos = {
-    recebido: "Recebido", confirmado: "Confirmado", montando: "Montando 🍧",
+    recebido: "Novo", confirmado: "Confirmado", montando: "Montando 🍧",
     pronto: "Pronto p/ entrega", em_entrega: "Em entrega 🛵",
     entregue: "Entregue", cancelado: "Cancelado"
   };
+  const ETAPAS = [
+    ["novos", "🆕 Novos", ["recebido"]],
+    ["preparo", "🍧 Em preparo", ["confirmado", "montando"]],
+    ["prontos", "✅ Prontos", ["pronto"]],
+    ["entrega", "🛵 Em entrega", ["em_entrega"]],
+    ["historico", "🗂️ Histórico", ["entregue", "cancelado"]],
+  ];
+  const ehAdmin = sessionStorage.getItem("papel") === "admin";
   // Atendente só acompanha pedidos: sem menu de edição/configuração
-  if (sessionStorage.getItem("papel") === "atendente") menuAdmin.remove();
+  if (!ehAdmin) menuAdmin.remove();
   sair.onclick = (e) => {
     e.preventDefault();
     sessionStorage.removeItem("token");
@@ -56,11 +133,37 @@
     location.href = "login.html";
   };
 
+  let aba = "novos", pedidos = [], historico = [], entregadores = [],
+      recursos = {}, tempoEstimado = 40, idsConhecidos = null, somLigado = false;
+
   function el(tag, texto, acao) {
     const e = document.createElement(tag);
     e.textContent = texto;
     if (acao) e.onclick = acao;
     return e;
+  }
+  const reais = v => "R$ " + Number(v).toFixed(2).replace(".", ",");
+
+  // Som de pedido novo: o navegador exige um toque antes (botão acima).
+  let audioCtx = null;
+  som.onclick = () => {
+    somLigado = !somLigado;
+    if (somLigado && !audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx) audioCtx.resume();
+    som.textContent = somLigado ? "🔔 Som ligado" : "🔕 Som desligado";
+    if (somLigado) apitar();
+  };
+  function apitar() {
+    if (!somLigado || !audioCtx) return;
+    [880, 1174].forEach((freq, i) => {
+      const osc = audioCtx.createOscillator(), ganho = audioCtx.createGain();
+      osc.frequency.value = freq;
+      ganho.gain.setValueAtTime(.25, audioCtx.currentTime + i * .22);
+      ganho.gain.exponentialRampToValueAtTime(.001, audioCtx.currentTime + i * .22 + .2);
+      osc.connect(ganho).connect(audioCtx.destination);
+      osc.start(audioCtx.currentTime + i * .22);
+      osc.stop(audioCtx.currentTime + i * .22 + .22);
+    });
   }
 
   async function mudar(id, status, entregador_id = null) {
@@ -109,14 +212,32 @@
     window.open(`https://wa.me/55${p.telefone}?text=${encodeURIComponent(texto)}`, "_blank");
   }
 
-  function cartao(p, entregadores, recursos) {
+  function relogio(p) {
+    if (!p.criado_em || ["entregue", "cancelado"].includes(p.status)) return null;
+    const minutos = Math.max(0, Math.floor((Date.now() - new Date(p.criado_em)) / 60000));
+    const span = el("span", "⏱ " + minutos + " min");
+    span.className = "relogio" + (minutos >= tempoEstimado ? " atraso"
+                       : minutos >= tempoEstimado * .6 ? " alerta" : "");
+    return span;
+  }
+
+  function cartao(p) {
     const bloco = el("section", "");
-    bloco.append(
-      el("h3", `#${p.codigo} - ${rotulos[p.status] || p.status}`),
+    const hora = p.criado_em
+      ? new Date(p.criado_em).toLocaleTimeString("pt-BR",
+          { hour: "2-digit", minute: "2-digit" }) : "";
+    const titulo = el("h3", "");
+    titulo.append(el("span", `#${p.codigo} · ${rotulos[p.status] || p.status}` +
+                             (hora ? " · " + hora : "")));
+    const rel = relogio(p);
+    if (rel) titulo.append(rel);
+    bloco.append(titulo,
       el("p", `${p.cliente} (${p.telefone})`),
       el("p", p.endereco),
+      ...(p.agendado ? [el("p", "⏰ Agendado: " +
+          new Date(p.agendado).toLocaleString("pt-BR"))] : []),
       ...p.itens.map(i => el("p", i)),
-      el("p", `R$ ${p.total.toFixed(2)} - ${p.pagamento}. ${p.observacao}`));
+      el("p", `${reais(p.total)} - ${p.pagamento}. ${p.observacao || ""}`));
     const nomesPagamento = {
       pix_online: "Pix pelo site", pix_entrega: "Pix na entrega",
       dinheiro: "Dinheiro", debito_entrega: "Débito na entrega",
@@ -127,7 +248,7 @@
        p.pagamento_status === "cliente_diz_pago" ? " ⏳ cliente diz que pagou" :
        p.pagamento_status === "aguardando_pix" ? " ⏳ aguardando Pix" : "")));
     if (p.gorjeta > 0)
-      bloco.append(el("p", `💛 Gorjeta do motoboy: R$ ${p.gorjeta.toFixed(2)}` +
+      bloco.append(el("p", `💛 Gorjeta do motoboy: ${reais(p.gorjeta)}` +
         (p.gorjeta_status === "confirmado" ? " ✅" :
          p.gorjeta_status === "na_entrega" ? " (pagar na entrega)" :
          p.gorjeta_status === "cliente_diz_pago" ? " ⏳ cliente diz que pagou" :
@@ -172,25 +293,142 @@
     return bloco;
   }
 
-  function titulo(texto) {
-    const h = el("h2", texto);
-    h.style.gridColumn = "1 / -1";
-    return h;
+  function desenharAbas() {
+    abas.replaceChildren(...ETAPAS.map(([chave, rotulo, status]) => {
+      const conta = chave === "historico" ? historico.length
+        : pedidos.filter(p => status.includes(p.status)).length;
+      const b = el("button", rotulo);
+      b.type = "button";
+      if (conta) {
+        const c = el("span", String(conta));
+        c.className = "conta";
+        b.append(c);
+      }
+      b.className = chave === aba ? "ativa" : "";
+      b.onclick = () => { aba = chave; desenhar(); };
+      return b;
+    }));
+  }
+
+  function desenhar() {
+    desenharAbas();
+    filtroHistorico.hidden = aba !== "historico";
+    const termo = buscaPedidos.value.trim().toLowerCase();
+    const casa = p => !termo || p.cliente.toLowerCase().includes(termo)
+      || p.telefone.includes(termo) || p.codigo.toLowerCase().includes(termo);
+    const status = ETAPAS.find(e => e[0] === aba)[2];
+    const fonte = aba === "historico" ? historico : pedidos;
+    const visiveis = fonte.filter(p => status.includes(p.status) && casa(p));
+    lista.replaceChildren(...(visiveis.length ? visiveis.map(cartao)
+      : [Object.assign(el("p", aba === "historico"
+            ? "Nenhum pedido fechado aqui. 🗂️"
+            : "Nada nesta etapa agora. 🎉"), { className: "vazio" })]));
+  }
+  buscaPedidos.oninput = () => {
+    if (aba === "historico") carregarHistorico(); else desenhar();
+  };
+  diaHistorico.onchange = carregarHistorico;
+
+  async function carregarHistorico() {
+    const params = new URLSearchParams();
+    if (diaHistorico.value) params.set("dia", diaHistorico.value);
+    if (buscaPedidos.value.trim()) params.set("busca", buscaPedidos.value.trim());
+    historico = await api("/painel/pedidos/historico?" + params);
+    desenhar();
+  }
+
+  async function carregarResumo() {
+    // Financeiro é só do administrador; atendente nem chama a rota.
+    if (!ehAdmin) return;
+    const r = await api("/painel/resumo-dia");
+    const nomes = { pix_online: "Pix site", pix_entrega: "Pix entrega",
+      dinheiro: "Dinheiro", debito_entrega: "Débito", credito_entrega: "Crédito" };
+    const formas = Object.entries(r.por_pagamento)
+      .map(([k, v]) => (nomes[k] || k) + " " + reais(v)).join(" · ");
+    const cartoes = [
+      [reais(r.total_vendido), "vendido hoje"],
+      [r.pedidos, "pedidos hoje"],
+      [reais(r.ticket_medio), "ticket médio"],
+      [r.entregues + " entregues · " + r.cancelados + " cancelados", formas || "por pagamento"],
+    ];
+    resumo.replaceChildren(...cartoes.map(([valor, rotulo]) => {
+      const d = el("div", "");
+      d.className = "numero";
+      d.append(el("b", String(valor)), el("span", rotulo));
+      return d;
+    }));
+    resumo.hidden = false;
+  }
+
+  function linhaOp(rotulo, pausado, textoBotao, acao) {
+    const linha = el("div", "");
+    linha.className = "linha-op" + (pausado ? " pausado" : "");
+    const r = el("span", rotulo);
+    r.className = "rotulo";
+    linha.append(r, el("button", textoBotao, acao));
+    return linha;
+  }
+
+  async function carregarOperacao() {
+    const op = await api("/painel/operacao");
+    tempoEstimado = op.tempo_estimado_min;
+    const corpo = [];
+    corpo.push(el("h3", "Loja"));
+    const aviso = el("input", "");
+    aviso.placeholder = "Aviso da pausa (ex.: voltamos às 20h)";
+    aviso.maxLength = 200;
+    aviso.value = op.aviso_pausa;
+    corpo.push(linhaOp(op.pausada ? "⏸️ Loja pausada" : "▶️ Loja recebendo pedidos",
+      op.pausada, op.pausada ? "Retomar" : "Pausar", async () => {
+        await api("/painel/operacao/pausa",
+                  json("PUT", { pausada: !op.pausada, aviso: aviso.value }));
+        carregar();
+      }), aviso);
+    const tempo = el("select", "");
+    [20, 30, 40, 50, 60, 90].forEach(m =>
+      tempo.add(new Option("Entrega em ~" + m + " min", m)));
+    tempo.value = String(op.tempo_estimado_min);
+    tempo.onchange = async () => {
+      await api("/painel/operacao/tempo",
+                json("PUT", { minutos: Number(tempo.value) }));
+      carregar();
+    };
+    corpo.push(el("label", "Tempo estimado do momento"), tempo);
+    if (op.produtos.length) {
+      corpo.push(el("h3", "Itens de venda"));
+      op.produtos.forEach(p => corpo.push(linhaOp(
+        (p.ativo ? "🟢 " : "⏸️ ") + p.nome, !p.ativo,
+        p.ativo ? "Pausar" : "Reativar", async () => {
+          await api("/painel/operacao/produtos/" + p.id,
+                    json("PUT", { ativo: !p.ativo }));
+          carregar();
+        })));
+    }
+    if (op.banners.length) {
+      corpo.push(el("h3", "Promoções"));
+      op.banners.forEach(b => corpo.push(linhaOp(
+        (b.pausado ? "⏸️ " : "🟢 ") + b.titulo, b.pausado,
+        b.pausado ? "Reativar" : "Pausar", async () => {
+          await api("/painel/operacao/banners/" + b.id,
+                    json("PUT", { pausado: !b.pausado }));
+          carregar();
+        })));
+    }
+    operacaoCorpo.replaceChildren(...corpo);
   }
 
   async function carregar() {
-    const recursos = await api("/recursos");
-    const entregadores = await api("/entregadores");
-    const pedidos = await api("/painel/pedidos");
-    const agendados = pedidos
-      .filter(p => p.agendado && ["recebido", "confirmado"].includes(p.status))
-      .sort((a, b) => a.agendado.localeCompare(b.agendado));
-    const outros = pedidos.filter(p => !agendados.includes(p));
-    const montar = (p) => cartao(p, entregadores, recursos);
-
-    lista.replaceChildren(
-      ...(agendados.length ? [titulo("⏰ Agendados"), ...agendados.map(montar)] : []),
-      titulo("Pedidos"), ...outros.map(montar));
+    recursos = await api("/recursos");
+    entregadores = await api("/entregadores");
+    pedidos = await api("/painel/pedidos");
+    const ids = new Set(pedidos.map(p => p.id));
+    if (idsConhecidos && pedidos.some(p => p.status === "recebido"
+                                          && !idsConhecidos.has(p.id)))
+      apitar();
+    idsConhecidos = ids;
+    await carregarOperacao();
+    await carregarResumo();
+    if (aba === "historico") await carregarHistorico(); else desenhar();
 
     const posicoes = await api("/localizacoes");
     mapa.replaceChildren(...posicoes.map(e => {
@@ -198,15 +436,20 @@
       const a = el("a", `${e.nome}: ver no mapa (atualizado às ${hora})`);
       a.href = `https://www.google.com/maps?q=${e.latitude},${e.longitude}`;
       a.target = "_blank";
-      a.style.cssText = "display:block;padding:8px 0";
       return a;
     }));
   }
 
   carregar();
   setInterval(() => {
-    if (document.activeElement.tagName !== "SELECT") carregar();
-  }, 15000);
+    const tag = document.activeElement.tagName;
+    if (!["SELECT", "INPUT", "TEXTAREA"].includes(tag)) carregar();
+  }, 10000);
+  setInterval(() => {  // cronômetro anda sem apagar conversa aberta
+    if (!document.getElementById("conversa") &&
+        !["SELECT", "INPUT", "TEXTAREA"].includes(document.activeElement.tagName))
+      desenhar();
+  }, 30000);
 </script>
 
 </body>

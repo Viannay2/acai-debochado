@@ -3,6 +3,7 @@ from typing import Literal, get_args
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import Boolean, Column, Date, Integer, String
+# Banner.pausado: atendente pausa a promoção sem apagar (ver entregas.py)
 from auth import get_db, somente_admin
 from database import Base
 from routes.produtos import salvar_foto
@@ -47,6 +48,7 @@ class Banner(Base):
     titulo = Column(String(100))
     foto_url = Column(String(300), nullable=False)
     ate = Column(Date)
+    pausado = Column(Boolean, default=False)
 
 class Placar(Base):
     __tablename__ = "placar"
@@ -87,7 +89,8 @@ def mudar(nome: Nome, valor: bool, db=Depends(get_db)):
 def publicos(db=Depends(get_db)):
     if not ligada(db, "banners"):
         return []
-    return [b for b in db.query(Banner) if not b.ate or b.ate >= date.today()]
+    return [b for b in db.query(Banner)
+            if not b.pausado and (not b.ate or b.ate >= date.today())]
 
 @router.get("/banners/todos", dependencies=admin)
 def todos(db=Depends(get_db)):
