@@ -19,6 +19,9 @@ async function editar(p) {
   const tipo = prompt(
     "Tipo: simples, acai (montável) ou hamburguer:", p.tipo || "simples");
   if (tipo === null) return;
+  const canal = prompt(
+    "Onde vende: ambos, delivery ou presencial:", p.canal || "ambos");
+  if (canal === null) return;
   let itens_gratis = p.itens_gratis, preco_extra = p.preco_extra;
   if (tipo === "acai") {
     const ig = prompt("Itens grátis neste tamanho (vazio = regra da loja, -1 = ilimitado):",
@@ -31,7 +34,7 @@ async function editar(p) {
     preco_extra = pe === "" ? null : numero(pe);
   }
   await mudar(p, { nome, descricao, preco: numero(preco), tipo,
-                   itens_gratis, preco_extra });
+                   canal: canal.trim(), itens_gratis, preco_extra });
 }
 
 async function novoComplemento(p) {
@@ -93,7 +96,10 @@ async function carregar() {
     img.src = p.foto_url;
     bloco.append(img, criar("h3", `${p.nome} - ${dinheiro(p.preco)}`),
       criar("p", (p.descricao || "") +
-        (p.tipo && p.tipo !== "simples" ? ` [${p.tipo}]` : "")));
+        (p.tipo && p.tipo !== "simples" ? ` [${p.tipo}]` : "") +
+        " · " + ({ ambos: "🛵🏪 delivery + presencial",
+                   delivery: "🛵 só delivery",
+                   presencial: "🏪 só presencial" }[p.canal || "ambos"])));
 
     for (const c of await api(`/produtos/${p.id}/complementos`)) {
       bloco.append(criar("button", `${c.nome} [${c.grupo || "acompanhamento"}] (${dinheiro(c.preco)}) ✕`, async () => {

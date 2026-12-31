@@ -18,6 +18,7 @@ class DadosProduto(BaseModel):
     descricao: str = Field("", max_length=300)
     ativo: bool = True
     tipo: str = "simples"  # simples, acai ou hamburguer
+    canal: str = "ambos"  # delivery, presencial ou ambos
     itens_gratis: int | None = None  # vazio = regra da loja; -1 = ilimitado
     preco_extra: Decimal | None = None
 
@@ -46,9 +47,20 @@ def salvar_foto(foto):
     nome = secrets.token_hex(12) + TIPOS[foto.content_type]
     return guardar(nome, conteudo, foto.content_type)
 
+CANAIS = ("delivery", "presencial", "ambos")
+
+def vende_no_canal(produto, canal):
+    return (produto.canal or "ambos") in ("ambos", canal)
+
 @router.get("")
 def listar(db=Depends(get_db)):
-    return db.query(Produto).filter_by(ativo=True).order_by(Produto.id).all()
+    # Cardápio online do cliente: só delivery (vidro não vai na bag).
+    # Delivery desligado em Recursos = cardápio online vazio.
+    from routes.recursos import ligada
+    if not ligada(db, "venda_delivery"):
+        return []
+    return [p for p in db.query(Produto).filter_by(ativo=True)
+            .order_by(Produto.id) if vende_no_canal(p, "delivery")]
 
 @router.get("/todos", dependencies=admin)
 def listar_todos(db=Depends(get_db)):
@@ -57,15 +69,17 @@ def listar_todos(db=Depends(get_db)):
 @router.post("", dependencies=admin)
 def criar(nome: str = Form(..., max_length=100), preco: Decimal = Form(..., ge=0),
           categoria_id: int = Form(...), descricao: str = Form("", max_length=300),
-          tipo: str = Form("simples"),
+          tipo: str = Form("simples"), canal: str = Form("ambos"),
           itens_gratis: int | None = Form(None),
           preco_extra: Decimal | None = Form(None),
           foto: UploadFile = File(...), db=Depends(get_db)):
     buscar(db, Categoria, categoria_id)
     if tipo not in ("simples", "acai", "hamburguer"):
         raise HTTPException(400, "Tipo inválido")
+    if canal not in CANAIS:
+        raise HTTPException(400, "Canal inválido")
     return salvar(db, Produto(nome=nome, preco=preco, categoria_id=categoria_id,
-                              descricao=descricao, tipo=tipo,
+                              descricao=descricao, tipo=tipo, canal=canal,
                               itens_gratis=itens_gratis,
                               preco_extra=preco_extra,
                               foto_url=salvar_foto(foto)))
@@ -76,6 +90,8 @@ def editar(id: int, dados: DadosProduto, db=Depends(get_db)):
     buscar(db, Categoria, dados.categoria_id)
     if dados.tipo not in ("simples", "acai", "hamburguer"):
         raise HTTPException(400, "Tipo inválido")
+    if dados.canal not in CANAIS:
+        raise HTTPException(400, "Canal inválido")
     for campo, valor in dados.model_dump().items():
         setattr(p, campo, valor)
     return salvar(db, p)

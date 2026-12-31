@@ -4,18 +4,21 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from auth import get_db, somente_admin, somente_loja
-from models import (Cliente, Configuracao, ItemPedido, Mensagem, Pedido,
-                    Produto, RegistroOperacao, Usuario, agora)
+from models import (Categoria, Cliente, Complemento, Configuracao,
+                    ItemPedido, Mensagem, Pedido, Produto,
+                    RegistroOperacao, Usuario, agora)
 from tempo_entrega import estimativa
 from routes.horarios import Agendamento
-from routes.recursos import Banner
+from routes.recursos import Banner, ligada
+from routes.produtos import vende_no_canal
 
 router = APIRouter(prefix="/painel", dependencies=[Depends(somente_loja)])
 FECHADOS = ("entregue", "cancelado")
 FUSO = ZoneInfo("America/Sao_Paulo")
 
 class Mudanca(BaseModel):
-    status: Literal["confirmado", "montando", "pronto", "cancelado", "em_entrega"]
+    status: Literal["confirmado", "montando", "pronto", "cancelado",
+                    "em_entrega", "entregue"]
     entregador_id: int | None = None
 
 def _total(db, p):
@@ -35,7 +38,13 @@ def _cartao(db, p):
         "criado_em": criado.isoformat() if criado else None,
         "agendado": a.quando.isoformat() if a else None,
         "cliente": c.nome, "telefone": c.telefone,
-        "endereco": f"{p.endereco} - {p.bairro}",
+        "canal": p.canal or "delivery",
+        "identificacao": p.identificacao,
+        "troco_para": float(p.troco_para) if p.troco_para else None,
+        "endereco": (f"🏪 Presencial" +
+                     (f" · {p.identificacao}" if p.identificacao else "")
+                     if (p.canal or "delivery") == "presencial"
+                     else f"{p.endereco} - {p.bairro}"),
         "pagamento": p.forma_pagamento, "observacao": p.observacao,
         "entregador_id": p.entregador_id, "total": total,
         "gorjeta": float(p.gorjeta or 0),
@@ -87,12 +96,17 @@ def resumo_dia(db=Depends(get_db)):
     validos = [p for p in pedidos if p.status != "cancelado"]
     cancelados = [p for p in pedidos if p.status == "cancelado"]
     por_pagamento = {}
+    por_canal = {c: {"pedidos": 0, "total": 0.0}
+                 for c in ("delivery", "presencial")}
     total = 0.0
     for p in validos:
         _, valor = _total(db, p)
         total += valor
         por_pagamento[p.forma_pagamento] = round(
             por_pagamento.get(p.forma_pagamento, 0.0) + valor, 2)
+        canal = p.canal if p.canal in por_canal else "delivery"
+        por_canal[canal]["pedidos"] += 1
+        por_canal[canal]["total"] = round(por_canal[canal]["total"] + valor, 2)
     return {
         "dia": hoje.isoformat(),
         "pedidos": len(validos),
@@ -102,6 +116,7 @@ def resumo_dia(db=Depends(get_db)):
         "total_vendido": round(total, 2),
         "ticket_medio": round(total / len(validos), 2) if validos else 0.0,
         "por_pagamento": por_pagamento,
+        "por_canal": por_canal,
         "gorjetas": round(sum(float(p.gorjeta or 0) for p in validos), 2),
     }
 
@@ -110,7 +125,15 @@ def mudar(id: int, d: Mudanca, db=Depends(get_db)):
     p = db.get(Pedido, id)
     if not p or p.status in FECHADOS:
         raise HTTPException(400, "Pedido não pode ser alterado")
+    if d.status == "entregue":
+        # Retirada no balcão: presencial fecha sem motoboy.
+        if (p.canal or "delivery") != "presencial":
+            raise HTTPException(400, "Pedido de delivery é finalizado "
+                                     "pelo motoboy")
+        p.entregue_em = agora()
     if d.status == "em_entrega":
+        if (p.canal or "delivery") == "presencial":
+            raise HTTPException(400, "Pedido presencial não sai p/ entrega")
         u = db.get(Usuario, d.entregador_id or 0)
         if not u or u.papel != "entregador" or not u.ativo:
             raise HTTPException(400, "Escolha um entregador")
@@ -161,6 +184,7 @@ def operacao(db=Depends(get_db)):
         "tempo_estimado_min": estimativa(db)["max"],
         "tempo_entrega": estimativa(db),
         "tempo_manual_min": loja.tempo_manual_min,
+        "largura_impressora": loja.largura_impressora or 80,
         # Sem preço: atendente opera o item, não mexe em valor.
         "produtos": [{"id": p.id, "nome": p.nome, "ativo": bool(p.ativo)}
                      for p in db.query(Produto).order_by(Produto.id)],
@@ -275,6 +299,8 @@ def relatorios(periodo: str = "7d", db=Depends(get_db)):
                                   "total": 0.0}
         d += timedelta(days=1)
     por_pagamento, produtos, horas, motoboys = {}, {}, {}, {}
+    por_canal = {c: {"pedidos": 0, "total": 0.0}
+                 for c in ("delivery", "presencial")}
     total = gorjetas = 0.0
     tempos = []
     for p in validos:
@@ -287,6 +313,9 @@ def relatorios(periodo: str = "7d", db=Depends(get_db)):
             por_dia[dia]["total"] = round(por_dia[dia]["total"] + valor, 2)
         por_pagamento[p.forma_pagamento] = round(
             por_pagamento.get(p.forma_pagamento, 0.0) + valor, 2)
+        canal = p.canal if p.canal in por_canal else "delivery"
+        por_canal[canal]["pedidos"] += 1
+        por_canal[canal]["total"] = round(por_canal[canal]["total"] + valor, 2)
         hora = local(p).hour
         horas[hora] = horas.get(hora, 0) + 1
         for i in itens:
@@ -296,7 +325,8 @@ def relatorios(periodo: str = "7d", db=Depends(get_db)):
             pr["quantidade"] += i.quantidade
             pr["total"] = round(pr["total"]
                                 + float(i.preco_unitario) * i.quantidade, 2)
-        if p.status == "entregue" and p.entregue_em and p.criado_em:
+        if p.status == "entregue" and p.entregue_em and p.criado_em \
+                and (p.canal or "delivery") == "delivery":
             minutos = ((p.entregue_em.replace(tzinfo=timezone.utc)
                         if p.entregue_em.tzinfo is None else p.entregue_em)
                        - (p.criado_em.replace(tzinfo=timezone.utc)
@@ -325,6 +355,7 @@ def relatorios(periodo: str = "7d", db=Depends(get_db)):
                                     if tempos else None),
         "por_dia": list(por_dia.values()),
         "por_pagamento": por_pagamento,
+        "por_canal": por_canal,
         "produtos_mais_vendidos": sorted(
             produtos.values(), key=lambda x: -x["quantidade"])[:10],
         "horarios_pico": [{"hora": h, "pedidos": horas.get(h, 0)}
@@ -332,3 +363,136 @@ def relatorios(periodo: str = "7d", db=Depends(get_db)):
         "motoboys": sorted(motoboys.values(), key=lambda x: -x["entregas"]),
         "tempo_entrega": estimativa(db),
     }
+
+# --- PDV: venda presencial (balcão/mesa), admin e atendente ---
+# Mesmo cardápio e mesma montagem do delivery; item só presencial
+# (ex.: Coca de vidro) vende aqui e não no cardápio online.
+# Sem taxa de entrega; entra no dashboard p/ preparo e nos relatórios
+# separada por canal. Atendente vende, mas não muda preço/canal.
+
+@router.get("/pdv/produtos")
+def pdv_produtos(db=Depends(get_db)):
+    if not ligada(db, "venda_presencial"):
+        raise HTTPException(403, "Venda presencial está desligada "
+                                 "em Recursos")
+    from routes.configuracoes import pagamentos
+    loja = _loja(db)
+    produtos = [p for p in db.query(Produto).filter_by(ativo=True)
+                .order_by(Produto.id) if vende_no_canal(p, "presencial")]
+    # Mais vendidos (todos os canais) p/ botões grandes de um toque
+    contagem = {}
+    for i in db.query(ItemPedido).all():
+        if i.produto_id:
+            contagem[i.produto_id] = contagem.get(i.produto_id, 0) + i.quantidade
+    mais = sorted((p.id for p in produtos),
+                  key=lambda pid: -contagem.get(pid, 0))[:8]
+    return {
+        "categorias": [{"id": c.id, "nome": c.nome}
+                       for c in db.query(Categoria).order_by(Categoria.id)],
+        "produtos": [{
+            "id": p.id, "nome": p.nome, "descricao": p.descricao,
+            "preco": float(p.preco), "foto_url": p.foto_url,
+            "categoria_id": p.categoria_id, "tipo": p.tipo or "simples",
+            "canal": p.canal or "ambos",
+            "itens_gratis": p.itens_gratis,
+            "preco_extra": float(p.preco_extra)
+                           if p.preco_extra is not None else None,
+            "complementos": [{"id": c.id, "nome": c.nome,
+                              "preco": float(c.preco), "grupo": c.grupo}
+                             for c in db.query(Complemento)
+                             .filter_by(produto_id=p.id)
+                             .order_by(Complemento.id)],
+        } for p in produtos],
+        "mais_vendidos": [pid for pid in mais if contagem.get(pid)],
+        "itens_gratis": loja.itens_gratis if loja.itens_gratis is not None else 5,
+        "preco_extra": float(loja.preco_extra)
+                       if loja.preco_extra is not None else 2.0,
+        "pagamentos": pagamentos(db, loja),
+        "montar_acai": ligada(db, "montar_acai"),
+        "montar_hamburguer": ligada(db, "montar_hamburguer"),
+        "largura_impressora": loja.largura_impressora or 80,
+        "nome_loja": loja.nome_loja,
+    }
+
+class ItemPDV(BaseModel):
+    produto_id: int
+    complementos: list[int] = []
+    excluidos: list[int] = []
+    quantidade: int = Field(ge=1, le=50)
+
+class VendaPDV(BaseModel):
+    identificacao: str = Field("", max_length=80)  # nome ou mesa
+    forma_pagamento: Literal["dinheiro", "pix_online", "pix_entrega",
+                             "debito_entrega", "credito_entrega"]
+    troco_para: float | None = Field(None, ge=0)
+    observacao: str = Field("", max_length=300)
+    itens: list[ItemPDV] = Field(min_length=1)
+
+@router.post("/pdv/venda")
+def pdv_venda(d: VendaPDV, db=Depends(get_db),
+              usuario=Depends(somente_loja)):
+    import secrets
+    from decimal import Decimal
+    from routes.configuracoes import pagamentos
+    from routes.pedidos import montar_item, _pix_do_pedido
+    if not ligada(db, "venda_presencial"):
+        raise HTTPException(403, "Venda presencial está desligada "
+                                 "em Recursos")
+    loja = _loja(db)
+    aceitos = pagamentos(db, loja)
+    permitido = {
+        "dinheiro": aceitos["dinheiro"],
+        "pix_online": aceitos["pix_online"],
+        "pix_entrega": aceitos["pix"],
+        "debito_entrega": aceitos["debito_entrega"],
+        "credito_entrega": aceitos["credito_entrega"],
+    }[d.forma_pagamento]
+    if not permitido:
+        raise HTTPException(400, "Forma de pagamento não aceita pela loja")
+    montados = [(item, *montar_item(db, loja, item, canal="presencial"))
+                for item in d.itens]
+    total = sum(preco * item.quantidade
+                for item, _p, preco, _d, _c, _e in montados)
+    if d.forma_pagamento == "dinheiro" and d.troco_para \
+            and Decimal(str(d.troco_para)) < total:
+        raise HTTPException(400, "Troco para valor menor que o total")
+    # Cliente balcão único: venda presencial não cria conta nem código.
+    cliente = db.query(Cliente).filter_by(telefone="0000000000").first()
+    if not cliente:
+        cliente = Cliente(nome="Balcão", telefone="0000000000")
+        db.add(cliente)
+        db.flush()
+    pedido = Pedido(
+        codigo=secrets.token_hex(3).upper(),
+        token_acompanhamento=secrets.token_urlsafe(24),
+        cliente_id=cliente.id, endereco="Loja (presencial)",
+        bairro="Presencial", taxa_entrega=0, canal="presencial",
+        identificacao=d.identificacao.strip() or None,
+        troco_para=(Decimal(str(d.troco_para))
+                    if d.forma_pagamento == "dinheiro" and d.troco_para
+                    else None),
+        forma_pagamento=d.forma_pagamento, observacao=d.observacao,
+        # Pago no balcão (dinheiro/Pix na loja/maquininha) já confirmado;
+        # Pix pelo site aguarda o cliente pagar e a loja confirmar.
+        pagamento_status=("aguardando_pix"
+                          if d.forma_pagamento == "pix_online"
+                          else "confirmado"))
+    db.add(pedido)
+    db.flush()
+    for item, p, preco, detalhes, comps, excluidos in montados:
+        db.add(ItemPedido(
+            pedido_id=pedido.id, nome_produto=p.nome,
+            complementos=detalhes, detalhes=detalhes, produto_id=p.id,
+            complementos_ids=",".join(str(c.id) for c in comps),
+            excluidos_ids=",".join(str(c.id) for c in excluidos),
+            quantidade=item.quantidade, preco_unitario=preco))
+    _registrar(db, usuario, "venda_presencial",
+               f"#{pedido.codigo} R$ {float(total):.2f}")
+    db.commit()
+    resposta = {"codigo": pedido.codigo, "total": float(total),
+                "forma_pagamento": d.forma_pagamento,
+                "troco": (round(float(d.troco_para) - float(total), 2)
+                          if d.troco_para else None)}
+    if d.forma_pagamento == "pix_online":
+        resposta["pix"] = _pix_do_pedido(loja, pedido, total)
+    return resposta

@@ -40,6 +40,7 @@ class Configuracao(Base):  # dados da loja
     # Ajuste manual do vendedor: tem prioridade sobre o tempo calculado
     # enquanto estiver definido (vazio = automático, pela média real).
     tempo_manual_min = Column(Integer)
+    largura_impressora = Column(Integer, default=80)  # térmica 58 ou 80mm
     tempo_manual_em = Column(DateTime(timezone=True))
     # Montar açaí: quantos acompanhamentos vão grátis (-1 = ilimitado)
     # e quanto custa cada item extra além do limite.
@@ -92,6 +93,9 @@ class Produto(Base):
     preco = dinheiro()
     ativo = Column(Boolean, default=True)
     tipo = Column(String(20), default="simples")  # simples, acai ou hamburguer
+    # Onde vende: delivery, presencial ou ambos (ex.: Coca de vidro só
+    # presencial, não vai na bag). Existentes nascem "ambos".
+    canal = Column(String(20), default="ambos")
     # Só p/ açaí: vazio = usa a regra da loja; -1 = ilimitado neste tamanho
     itens_gratis = Column(Integer)
     preco_extra = Column(Numeric(10, 2))
@@ -130,6 +134,9 @@ class Pedido(Base):
     bairro = Column(String(80), nullable=False)
     taxa_entrega = dinheiro()
     forma_pagamento = Column(String(20), nullable=False)
+    canal = Column(String(20), default="delivery")  # delivery ou presencial
+    identificacao = Column(String(80))  # PDV: nome do cliente ou mesa
+    troco_para = Column(Numeric(10, 2))  # dinheiro: troco p/ quanto
     observacao = Column(String(300))
     status = Column(String(20), default="recebido")
     favorito = Column(Boolean, default=False)

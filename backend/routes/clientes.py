@@ -153,7 +153,8 @@ def repetir(id: int, cliente=Depends(cliente_atual), db=Depends(get_db)):
     saida = []
     for i in db.query(ItemPedido).filter_by(pedido_id=p.id):
         produto = db.get(Produto, i.produto_id or 0)
-        if not produto or not produto.ativo:
+        if not produto or not produto.ativo \
+                or (produto.canal or "ambos") == "presencial":
             continue
 
         def ids(texto):

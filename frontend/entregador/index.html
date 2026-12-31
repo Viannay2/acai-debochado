@@ -19,12 +19,47 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Açaí Debochado">
 <link rel="stylesheet" href="../css/style.css">
+<style>
+  /* Motoboy: mesmo padrão roxo suave, botões grandes p/ usar na rua. */
+  body { background:linear-gradient(180deg,#e9ddff 0,#f3ecff 260px,#efe7ff 100%); }
+  #turno { font-size:19px; padding:20px; border-radius:18px; }
+  #turno.ligado { background:linear-gradient(90deg,#16a34a,#22c55e); }
+  #estadoTurno { text-align:center; font-weight:800; color:#5b4390;
+    margin:8px 0 0; }
+  .entrega { background:rgba(255,255,255,.92); border:1px solid #d9c6ff;
+    border-left:8px solid #7c3aed; border-radius:20px; padding:16px;
+    margin:14px 0; box-shadow:0 6px 20px rgba(76,29,149,.10); }
+  .entrega h3 { background:#efe7ff; padding:10px 12px; border-radius:12px;
+    margin:0 0 10px; color:#4c1d95; font-size:20px; }
+  .entrega .endereco { font-size:19px; font-weight:800; line-height:1.35; }
+  .entrega .item { margin:4px 0; font-size:16px; }
+  .entrega .pagamento { background:#fef3c7; border-radius:12px;
+    padding:10px 12px; font-weight:800; font-size:17px; margin:10px 0; }
+  .entrega .gorjeta { background:#dcfce7; border-radius:12px;
+    padding:10px 12px; font-weight:800; margin:10px 0; }
+  .rotas { display:flex; gap:10px; margin:12px 0; }
+  .rotas a { flex:1; text-align:center; background:#fff;
+    border:2px solid #7c3aed; border-radius:16px; padding:16px 8px;
+    font-size:17px; text-decoration:none; }
+  .finalizar { font-size:21px; padding:20px; border-radius:18px;
+    background:linear-gradient(90deg,#16a34a,#22c55e); }
+  .vazio { text-align:center; color:#5b4390; font-weight:800;
+    padding:28px 10px; font-size:18px; }
+  details.cadastro { background:rgba(255,255,255,.72);
+    border:1px solid #d9c6ff; border-radius:20px;
+    padding:6px 14px 14px; margin:16px 0; }
+  details.cadastro summary { font-family:'Fredoka',sans-serif;
+    color:#4c1d95; font-size:19px; font-weight:600;
+    padding:12px 2px; cursor:pointer; }
+</style>
 </head>
 <body>
-<h1>Minhas entregas</h1>
-<button id="turno">Iniciar turno (compartilha sua localização)</button>
-<div id="perfil"></div>
+<h1>🛵 Minhas entregas</h1>
+<button id="turno">▶️ Iniciar turno (compartilha sua localização)</button>
+<p id="estadoTurno">Turno desligado — a loja não vê sua posição.</p>
 <div id="lista"></div>
+<details class="cadastro"><summary>👤 Meu cadastro (foto e telefone)</summary>
+<div id="perfil"></div></details>
 <script src="../js/api.js"></script>
 <script src="../js/entregador.js"></script>
 

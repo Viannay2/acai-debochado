@@ -11,6 +11,7 @@ from routes.horarios import Agendamento, opcoes
 from routes.recursos import ligada
 from tempo_entrega import estimativa
 from routes.configuracoes import pagamentos
+from routes.produtos import vende_no_canal
 from routes.pix import codigo_pix, qr_svg
 
 router = APIRouter(prefix="/pedidos")
@@ -37,7 +38,7 @@ class NovoPedido(BaseModel):
 def _nomes(comps):
     return ", ".join(c.nome for c in comps)
 
-def montar_item(db, loja, item):
+def montar_item(db, loja, item, canal="delivery"):
     """Valida a montagem e calcula preço/detalhes no servidor.
 
     Açaí: acompanhamentos no meio/em cima, calda escolha única;
@@ -47,6 +48,10 @@ def montar_item(db, loja, item):
     p = db.get(Produto, item.produto_id)
     if not p or not p.ativo:
         raise HTTPException(400, "Produto indisponível")
+    if not vende_no_canal(p, canal):
+        raise HTTPException(400, f"{p.nome} não é vendido por "
+                            + ("delivery" if canal == "delivery"
+                               else "venda presencial"))
     comps = [db.get(Complemento, i) for i in dict.fromkeys(item.complementos)]
     excluidos = [db.get(Complemento, i) for i in dict.fromkeys(item.excluidos)]
     if any(c is None or c.produto_id != p.id for c in comps + excluidos):
@@ -118,6 +123,9 @@ def criar(d: NovoPedido, db=Depends(get_db)):
     loja = db.query(Configuracao).first()
     if not loja:
         raise HTTPException(400, "A loja ainda não foi configurada")
+    if not ligada(db, "venda_delivery"):
+        raise HTTPException(400, "A loja não está vendendo por delivery "
+                                 "no momento")
     quando, obs = None, d.observacao
     if d.agendado_para:
         if not ligada(db, "agendamento") or d.agendado_para not in opcoes(db):
@@ -173,7 +181,7 @@ def criar(d: NovoPedido, db=Depends(get_db)):
                     token_acompanhamento=secrets.token_urlsafe(24),
                     cliente_id=cliente.id, endereco=d.endereco,
                     bairro=bairro.nome, taxa_entrega=bairro.taxa,
-                    forma_pagamento=forma, observacao=obs,
+                    forma_pagamento=forma, observacao=obs, canal="delivery",
                     pagamento_status=("aguardando_pix" if forma == "pix_online"
                                       else "na_entrega"))
     db.add(pedido)

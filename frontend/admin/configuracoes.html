@@ -69,6 +69,17 @@
   <p id="gatewayStatus" style="font-size:13px"></p>
   <p style="font-size:13px">Débito/crédito online e Pix automático
   também ligam e desligam em <a href="recursos.html">Recursos</a>.</p>
+  <h3>Impressora de comanda</h3>
+  <label>Largura do papel da impressora térmica
+    <select name="largura_impressora">
+      <option value="80">80 mm (mais comum)</option>
+      <option value="58">58 mm (estreita)</option>
+    </select></label>
+  <p style="font-size:13px">A comanda sai pela janela de impressão do
+  navegador: instale a impressora (USB ou rede) no computador da loja,
+  deixe ela como padrão e o navegador imprime nela. Ligar a impressão
+  automática ao chegar pedido fica em
+  <a href="recursos.html">Recursos</a>.</p>
   <button>Salvar</button>
 </form>
 <h2>Bairros</h2>
@@ -193,6 +204,8 @@ sem acesso a configurações nem ao cardápio.</p>
     formLoja.elements.itens_gratis.value = loja.itens_gratis ?? 5;
     formLoja.elements.preco_extra.value = loja.preco_extra ?? 2;
     formLoja.elements.mostrar_cnpj.checked = !!loja.mostrar_cnpj;
+    formLoja.elements.largura_impressora.value =
+      String(loja.largura_impressora || 80);
     for (const campo of ["pix_chave", "pix_nome", "pix_cidade",
         "gateway_provedor", "gateway_public_key", "razao_social", "cnpj",
         "endereco_rua", "endereco_numero", "endereco_bairro",
@@ -211,6 +224,7 @@ sem acesso a configurações nem ao cardápio.</p>
     dados.mostrar_cnpj = formLoja.elements.mostrar_cnpj.checked;
     dados.itens_gratis = Number(dados.itens_gratis);
     dados.preco_extra = Number(dados.preco_extra);
+    dados.largura_impressora = Number(dados.largura_impressora);
     await api("/loja", json("PUT", dados));
     alert("Salvo!");
   };

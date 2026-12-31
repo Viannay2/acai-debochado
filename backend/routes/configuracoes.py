@@ -46,6 +46,7 @@ class Loja(BaseModel):
     telefone_loja: str | None = Field("", max_length=20)
     email_loja: str | None = Field("", max_length=120)
     horario: str | None = Field("", max_length=200)
+    largura_impressora: int = Field(80, ge=58, le=80)  # térmica 58/80mm
 
     @field_validator("cnpj")
     @classmethod
@@ -226,6 +227,8 @@ def publica(db=Depends(get_db)):
         return {"nome": "Minha Loja", "logo": None, "aberta": False,
                 "whatsapp": None, "itens_gratis": 5, "preco_extra": 2.0,
                 "pagamentos": pagamentos(db, None), "empresa": {},
+                "canais": {"delivery": ligada(db, "venda_delivery"),
+                           "presencial": ligada(db, "venda_presencial")},
                 "tempo_estimado_min": estimativa(db)["max"],
                 "tempo_entrega": estimativa(db)}
     return {"nome": loja.nome_loja, "logo": loja.logo_url,
@@ -237,6 +240,8 @@ def publica(db=Depends(get_db)):
             "itens_gratis": loja.itens_gratis if loja.itens_gratis is not None else 5,
             "preco_extra": float(loja.preco_extra) if loja.preco_extra is not None else 2.0,
             "pagamentos": pagamentos(db, loja),
+            "canais": {"delivery": ligada(db, "venda_delivery"),
+                       "presencial": ligada(db, "venda_presencial")},
             # "Sobre a loja" desligado em Recursos: nenhum dado da empresa
             "empresa": empresa_publica(loja) if ligada(db, "sobre_loja")
                        else {}}

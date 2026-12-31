@@ -61,6 +61,11 @@ COLUNAS_NOVAS = [
     ("pedidos", "saiu_em", "TIMESTAMP WITH TIME ZONE"),
     ("configuracoes", "tempo_manual_min", "INTEGER"),
     ("configuracoes", "tempo_manual_em", "TIMESTAMP WITH TIME ZONE"),
+    ("produtos", "canal", "VARCHAR(20) DEFAULT 'ambos'"),
+    ("pedidos", "canal", "VARCHAR(20) DEFAULT 'delivery'"),
+    ("pedidos", "identificacao", "VARCHAR(80)"),
+    ("pedidos", "troco_para", "NUMERIC(10,2)"),
+    ("configuracoes", "largura_impressora", "INTEGER DEFAULT 80"),
 ]
 
 def migrar_colunas():

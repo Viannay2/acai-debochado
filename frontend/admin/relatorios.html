@@ -104,6 +104,13 @@
     const pagamentos = Object.entries(r.por_pagamento)
       .map(([k, v]) => ({ nome: nomesPagamento[k] || k, total: v }))
       .sort((a, b) => b.total - a.total);
+    if (r.por_canal)
+      partes.push(bloco("Delivery x Presencial",
+        barras([{ nome: "🛵 Delivery", ...r.por_canal.delivery },
+                { nome: "🏪 Presencial", ...r.por_canal.presencial }]
+               .filter(c => c.pedidos > 0),
+               c => c.nome, c => c.total,
+               c => reais(c.total) + " · " + c.pedidos + " ped.")));
     partes.push(bloco("Por forma de pagamento", pagamentos.length
       ? barras(pagamentos, p => p.nome, p => p.total, p => reais(p.total))
       : [Object.assign(el("p", "Sem vendas no período."), { className: "vazio" })]));

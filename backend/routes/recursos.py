@@ -22,6 +22,8 @@ Nome = Literal[
     "pagamento_pix", "pagamento_dinheiro", "pagamento_debito_entrega",
     "pagamento_credito_entrega", "pagamento_debito_online",
     "pagamento_credito_online", "pagamento_pix_automatico",
+    # Modo da loja: só delivery, só presencial ou os dois.
+    "venda_delivery", "venda_presencial", "imprimir_automatico",
 ]
 
 # Padrão de cada chave quando a loja nunca mexeu nela.
@@ -35,6 +37,8 @@ PADRAO = {
     # Gateway ainda "em breve": nasce desligado, como estava.
     "pagamento_debito_online": False, "pagamento_credito_online": False,
     "pagamento_pix_automatico": False,
+    "venda_delivery": True, "venda_presencial": True,
+    "imprimir_automatico": False,  # loja liga se tiver impressora
 }
 
 class Chave(Base):

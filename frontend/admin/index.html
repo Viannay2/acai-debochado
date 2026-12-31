@@ -80,6 +80,7 @@
 <a href="horarios.html">Horários</a> |
 <a href="fidelidade.html">Fidelidade</a> |
 <a href="relatorios.html">Relatórios</a> |</span>
+<a href="pdv.html">🏪 Venda presencial</a> |
 <a href="#" id="sair">Sair</a></div>
 
 <div id="resumo" hidden></div>
@@ -101,6 +102,7 @@
 <h2>Entregadores no mapa</h2>
 <div id="mapa"></div>
 <script src="../js/api.js"></script>
+<script src="../js/comanda.js"></script>
 <script>
   const mensagens = {
     recebido: "recebemos o seu pedido",
@@ -134,7 +136,8 @@
   };
 
   let aba = "novos", pedidos = [], historico = [], entregadores = [],
-      recursos = {}, tempoEstimado = 40, idsConhecidos = null, somLigado = false;
+      recursos = {}, tempoEstimado = 40, idsConhecidos = null, somLigado = false,
+      larguraImpressora = 80, nomeLoja = "Açaí Debochado";
 
   function el(tag, texto, acao) {
     const e = document.createElement(tag);
@@ -231,13 +234,18 @@
                              (hora ? " · " + hora : "")));
     const rel = relogio(p);
     if (rel) titulo.append(rel);
+    const presencial = p.canal === "presencial";
     bloco.append(titulo,
-      el("p", `${p.cliente} (${p.telefone})`),
+      el("p", presencial
+        ? "🏪 Presencial" + (p.identificacao ? " · " + p.identificacao : "")
+        : `${p.cliente} (${p.telefone})`),
       el("p", p.endereco),
       ...(p.agendado ? [el("p", "⏰ Agendado: " +
           new Date(p.agendado).toLocaleString("pt-BR"))] : []),
       ...p.itens.map(i => el("p", i)),
-      el("p", `${reais(p.total)} - ${p.pagamento}. ${p.observacao || ""}`));
+      el("p", `${reais(p.total)} - ${p.pagamento}. ${p.observacao || ""}`),
+      ...(p.troco_para ? [el("p", `💵 Troco para ${reais(p.troco_para)}` +
+          ` (devolver ${reais(p.troco_para - p.total)})`)] : []));
     const nomesPagamento = {
       pix_online: "Pix pelo site", pix_entrega: "Pix na entrega",
       dinheiro: "Dinheiro", debito_entrega: "Débito na entrega",
@@ -275,19 +283,31 @@
         confirmado: ["🍧 Começar a montar", "montando"],
         montando: ["🛵 Pronto — liberar p/ entrega", "pronto"]
       }[p.status];
+      const proximoPresencial = {
+        recebido: ["✅ Confirmar pedido", "confirmado"],
+        confirmado: ["🍧 Começar a montar", "montando"],
+        montando: ["✅ Pronto p/ retirada", "pronto"],
+        pronto: ["🏪 Entregue no balcão", "entregue"]
+      }[p.status];
       bloco.append(
-        ...(proximo ? [el("button", proximo[0], () => mudar(p.id, proximo[1]))] : []),
-        ...(p.status === "pronto" ? [el("p", "Escolha o motoboy para sair:")] : []),
-        escolha,
+        ...(presencial
+          ? (proximoPresencial
+              ? [el("button", proximoPresencial[0],
+                    () => mudar(p.id, proximoPresencial[1]))] : [])
+          : [...(proximo ? [el("button", proximo[0], () => mudar(p.id, proximo[1]))] : []),
+             ...(p.status === "pronto" ? [el("p", "Escolha o motoboy para sair:")] : []),
+             escolha]),
         el("button", "Cancelar", () => confirm("Cancelar pedido?") && mudar(p.id, "cancelado")));
     }
-    if (recursos.aviso) bloco.append(el("button", "📲 Avisar cliente", () => avisar(p)));
+    bloco.append(el("button", "🖨️ Imprimir comanda",
+      () => imprimirComanda(p, larguraImpressora, nomeLoja)));
+    if (recursos.aviso && !presencial) bloco.append(el("button", "📲 Avisar cliente", () => avisar(p)));
     const conversaBtn = el("button",
       "💬 Conversa" + (p.mensagens_nao_lidas
         ? ` (${p.mensagens_nao_lidas} nova(s))` : ""));
     conversaBtn.onclick = () => abrirConversa(p, bloco);
-    if (recursos.conversa) bloco.append(conversaBtn);
-    if (recursos.conta_cliente)
+    if (recursos.conversa && !presencial) bloco.append(conversaBtn);
+    if (recursos.conta_cliente && !presencial)
       bloco.append(el("button", "🔑 Novo código p/ cliente",
                       () => novoCodigo(p)));
     return bloco;
@@ -372,6 +392,7 @@
   async function carregarOperacao() {
     const op = await api("/painel/operacao");
     tempoEstimado = op.tempo_estimado_min;
+    larguraImpressora = op.largura_impressora || 80;
     const corpo = [];
     corpo.push(el("h3", "Loja"));
     const aviso = el("input", "");
@@ -426,12 +447,21 @@
 
   async function carregar() {
     recursos = await api("/recursos");
+    api("/loja/publica").then(l => { nomeLoja = l.nome || nomeLoja; })
+      .catch(() => {});
     entregadores = await api("/entregadores");
     pedidos = await api("/painel/pedidos");
     const ids = new Set(pedidos.map(p => p.id));
-    if (idsConhecidos && pedidos.some(p => p.status === "recebido"
-                                          && !idsConhecidos.has(p.id)))
+    const novos = idsConhecidos
+      ? pedidos.filter(p => p.status === "recebido"
+                            && !idsConhecidos.has(p.id)) : [];
+    if (novos.length) {
       apitar();
+      // Impressão automática (Recursos): comanda sai sozinha ao chegar
+      // pedido novo, com esta tela aberta no computador da loja.
+      if (recursos.imprimir_automatico)
+        novos.forEach(p => imprimirComanda(p, larguraImpressora, nomeLoja));
+    }
     idsConhecidos = ids;
     await carregarOperacao();
     await carregarResumo();

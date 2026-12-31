@@ -26,7 +26,9 @@
   <div id="carrossel" style="display:flex;overflow-x:auto;scroll-snap-type:x mandatory"></div>
   <h1>Sabor que dá o que falar!</h1>
   <p id="aviso"></p>
-  <a href="cardapio.html"><button>🛒 Fazer meu pedido</button></a>
+  <a href="cardapio.html" id="fazerPedido"><button>🛒 Fazer meu pedido</button></a>
+  <p id="soPresencial" hidden style="font-weight:800;color:#4c1d95">
+    🏪 No momento vendemos só presencialmente, na loja. Venha nos visitar!</p>
   <a href="conta.html" id="meusPedidos"><button class="secundario">👤 Meus pedidos</button></a>
   <button id="compartilhar" hidden>📤 Compartilhar</button>
   <a id="jogar" href="jogo.html" hidden >🎮 Jogar Pega o Açaí</a>
@@ -36,6 +38,8 @@
     api("/recursos").then(r => {
       jogar.hidden = !r.jogo;
       meusPedidos.hidden = !r.conta_cliente;
+      fazerPedido.hidden = !r.venda_delivery;
+      soPresencial.hidden = r.venda_delivery || !r.venda_presencial;
     });
     new MutationObserver(() => {
       const aberto = aviso.textContent.includes("Aberta");

@@ -31,7 +31,12 @@
 <section id="sobreLoja"></section>
 <footer style="text-align:center;padding:14px 12px 20px;font-size:11px;opacity:.45;letter-spacing:.3px">desenvolvido por Armindo</footer>
 <script src="js/sobre-loja.js"></script>
-<script>api("/recursos").then(r => { linkConta.hidden = !r.conta_cliente; }).catch(() => {});
+<script>api("/recursos").then(r => {
+  linkConta.hidden = !r.conta_cliente;
+  if (!r.venda_delivery)
+    tempoEntrega.textContent = "🏪 Delivery desligado no momento: " +
+      "vendemos só presencialmente, na loja.";
+}).catch(() => {});
 api("/loja/publica").then(loja => {
   if (loja.tempo_entrega) tempoEntrega.textContent =
     "🛵 Entrega em " + loja.tempo_entrega.texto;
