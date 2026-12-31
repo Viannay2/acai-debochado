@@ -10,21 +10,25 @@ from routes import (categorias, produtos, configuracoes, pedidos, entregadores,
                     entregas, localizacao, recursos, horarios, fidelidade)
 
 models.Base.metadata.create_all(bind=engine)
-models.Base.metadata.create_all(bind=engine)
 
 def preparar_banco():
-    # No Supabase, bloqueia o acesso às tabelas pela API pública (o sistema não é afetado)
+    # No Supabase, bloqueia o acesso às tabelas pela API pública
     if engine.dialect.name == "postgresql":
         with engine.begin() as con:
             for tabela in models.Base.metadata.sorted_tables:
                 con.exec_driver_sql(f'ALTER TABLE "{tabela.name}" ENABLE ROW LEVEL SECURITY')
-    # Cria o primeiro administrador a partir das variáveis do Render
-    login, senha = os.getenv("ADMIN_LOGIN"), os.getenv("ADMIN_SENHA")
+    # O login e a senha do administrador seguem as variáveis do Render
+    login = os.getenv("ADMIN_LOGIN", "").strip()
+    senha = os.getenv("ADMIN_SENHA", "").strip()
     if login and senha:
         with SessionLocal() as db:
-            if not db.query(models.Usuario).filter_by(papel="admin").first():
-                db.add(models.Usuario(nome="Administrador", login=login,
-                                      senha_hash=auth.gerar_hash(senha), papel="admin"))
+            u = db.query(models.Usuario).filter_by(login=login).first()
+            if not u:
+                u = models.Usuario(nome="Administrador", login=login, papel="admin")
+                db.add(u)
+            if u.papel == "admin":
+                u.senha_hash = auth.gerar_hash(senha)
+                u.ativo = True
                 db.commit()
 
 preparar_banco()
